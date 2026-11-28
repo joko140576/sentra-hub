@@ -86,7 +86,7 @@
       <div>
         <span class="eyebrow"><svg class="ic"><use href="#i-pin"/></svg> Peta Sebaran Sentra</span>
         <h2 class="title">Temukan sentra di setiap kota besar</h2>
-        <p class="lead-dark">Klik titik emas untuk melihat total user/bank, kelolaan, pegawai, rasio pegawai : kelolaan, serta mesin hitung, mesin sortir, dan mobil.</p>
+        <p class="lead-dark">Klik titik emas, lalu informasi sentra (foto, total user/bank, kelolaan, pegawai, rasio pegawai : kelolaan, serta mesin hitung, mesin sortir, dan mobil) muncul di bawah peta.</p>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span class="chip" id="status"><span class="dot demo"></span> Memuat…</span>
@@ -94,10 +94,11 @@
       </div>
     </div>
 
-    <div class="map-shell reveal">
+
+    <div class="map-wrap reveal">
       <div id="map" role="application" aria-label="Peta sentra Indonesia"></div>
-      <aside class="card panel" id="panel" aria-live="polite"></aside>
     </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
     <p class="note" id="unplaced"></p>
   </div>
 </section>
@@ -221,24 +222,55 @@
     `<div class="metric"><span class="m-ico ${tone}">${icon(ic)}</span><div><div class="m-label">${l}</div><div class="m-value">${v}</div>${s ? `<div class="m-sub">${s}</div>` : ""}</div></div>`;
 
   function sentraCard(s) {
+    const srcs = s.fotoSrcs || [];
+    const foto = srcs.length
+      ? `<img class="scard-img" src="${esc(srcs[0])}" data-srcs="${esc(JSON.stringify(srcs))}" data-i="0" alt="Foto ${esc(s.nama)}" loading="lazy" referrerpolicy="no-referrer">`
+      : `<div class="scard-none">${icon("building")}<span>Foto belum tersedia di sheet ProfilCOU</span></div>`;
+    const alamat = s.alamat
+      ? `<div class="scard-addr">${icon("pin")}<span>${esc(s.alamat).replace(/\n/g, "<br>")}</span></div>`
+      : `<div class="scard-addr empty">${icon("pin")}<span>Alamat belum diisi di sheet ProfilCOU</span></div>`;
     return `<article class="scard">
       <div class="scard-head"><h4>${esc(s.nama)}</h4>
         <div class="badges"><span class="chip gold">${esc(s.divisi)}</span><span class="chip blue">Region ${s.region}</span></div></div>
-      <div class="mgrid">
-        ${metric("bank", "blue", "Total User / Bank", fmtNum(s.banks), "bank terlayani")}
-        ${metric("cash", "gold", "Total Kelolaan", fmtNum(s.kelolaan))}
-        ${metric("users", "violet", "Jumlah Pegawai", fmtNum(s.pegawai), "personil")}
-        ${metric("scale", "teal", "Rasio Pegawai : Kelolaan", fmtRasio(s.kelolaan, s.pegawai), rasioInfo(s.kelolaan, s.pegawai).status)}
+      <div class="scard-cols">
+        <div class="sc-col">
+          <div class="scard-photo">${foto}</div>
+          ${alamat}
+        </div>
+        <div class="sc-col">
+          <div class="sc-title">${icon("bank")} User &amp; Kelolaan</div>
+          <div class="mstack">
+            ${metric("bank", "blue", "Total User / Bank", fmtNum(s.banks), "bank terlayani")}
+            ${metric("cash", "gold", "Total Kelolaan", fmtNum(s.kelolaan))}
+          </div>
+          <div class="sc-title sm">Daftar Bank</div>
+          <div class="banks">${s.bankList.length ? s.bankList.map((b) => `<span class="chip">${esc(b)}</span>`).join("") : '<span class="m-sub">Belum ada data bank</span>'}</div>
+        </div>
+        <div class="sc-col">
+          <div class="sc-title">${icon("users")} SDM</div>
+          <div class="mstack">
+            ${metric("users", "violet", "Jumlah Pegawai", fmtNum(s.pegawai), "personil")}
+            ${metric("scale", "teal", "Rasio Pegawai : Kelolaan", fmtRasio(s.kelolaan, s.pegawai), rasioInfo(s.kelolaan, s.pegawai).status)}
+          </div>
+          <div class="sc-title">${icon("building")} Infrastruktur</div>
+          <div class="infra"><div class="infra-row">
+            <div>${icon("calc")}<b>${fmtNum(s.mesinHitung)}</b><span>Mesin Hitung</span></div>
+            <div>${icon("layers")}<b>${fmtNum(s.mesinSortir)}</b><span>Mesin Sortir</span></div>
+            <div>${icon("truck")}<b>${fmtNum(s.mobil)}</b><span>Mobil CR FLM</span></div>
+          </div></div>
+        </div>
       </div>
-      <div class="infra"><div class="infra-title">${icon("building")} Infrastruktur</div>
-        <div class="infra-row">
-          <div>${icon("calc")}<b>${fmtNum(s.mesinHitung)}</b><span>Mesin Hitung</span></div>
-          <div>${icon("layers")}<b>${fmtNum(s.mesinSortir)}</b><span>Mesin Sortir</span></div>
-          <div>${icon("truck")}<b>${fmtNum(s.mobil)}</b><span>Mobil CR FLM</span></div>
-        </div></div>
-      <div class="banks">${s.bankList.map((b) => `<span class="chip">${esc(b)}</span>`).join("")}</div>
     </article>`;
   }
+
+  // jika URL foto gagal, coba bentuk URL Drive berikutnya; terakhir tampilkan placeholder
+  $("#panel").addEventListener("error", (e) => {
+    const im = e.target; if (!im.classList || !im.classList.contains("scard-img")) return;
+    let list = []; try { list = JSON.parse(im.dataset.srcs || "[]"); } catch (_) {}
+    const n = (+im.dataset.i || 0) + 1;
+    if (n < list.length) { im.dataset.i = n; im.src = list[n]; return; }
+    im.parentElement.innerHTML = `<div class="scard-none">${icon("building")}<span>Foto tidak dapat dimuat<br><small>Pastikan file Drive dibagikan "Anyone with the link"</small></span></div>`;
+  }, true);
 
   function showPanel(cityName) {
     const list = agg.sentras.filter((s) => { const c = findCity(s.kota, s.nama); return c && c.name === cityName; });
@@ -247,8 +279,7 @@
     $("#panel").innerHTML = `
       <div class="city-head"><h3>${icon("pin")} ${esc(cityName)}</h3><span class="chip teal">${list.length} sentra</span></div>
       ${list.length > 1 ? `<div class="city-sum"><div><b>${fmtNum(sumK)}</b>kelolaan kota</div><div><b>${banks.size}</b>user / bank</div><div><b>${fmtNum(sumP)}</b>pegawai</div></div>` : ""}
-      ${list.map(sentraCard).join("")}`;
-    $("#panel").scrollTop = 0;
+      <div class="scard-grid">${list.map(sentraCard).join("")}</div>`;
   }
 
   function selectCity(name) {
@@ -257,7 +288,8 @@
     showPanel(name);
     const c = CITIES.find((x) => x.name === name);
     if (c) map.flyTo([c.lat, c.lng], Math.max(map.getZoom(), 6), { duration: 0.8 });
-    if (window.innerWidth < 1020) $("#panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const pr = $("#panel").getBoundingClientRect();   // info ada di bawah peta -> gulir bila belum terlihat
+    if (pr.top > window.innerHeight - 160) $("#panel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function emptyPanel() {

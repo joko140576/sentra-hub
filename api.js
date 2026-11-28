@@ -476,6 +476,7 @@
     const pick = (byId, byNm, s) => { const a = byId[sid(s.id)]; return a && a.length ? a : (byNm[nkey(s.nama_sentra)] || []); };
     const allBanks = new Set();
     let relasi = 0;
+    const prof = profilMap(raw0);   // sheet ProfilCOU, kunci = id_sentra (relasi ke sheet Sentra)
 
     const sentras = (raw.sentra || []).filter((s) => s.nama_sentra || s.id).map((s) => {
       const k = pick(kel, kelN, s), p = pick(per, perN, s)[0] || {}, i = pick(inf, infN, s)[0] || {};
@@ -503,7 +504,8 @@
         id: s.id, nama: s.nama_sentra, kantor, divisi: String(s.divisi || "").trim().replace(/^opr\s*(\d)/i, "Opr $1"), region: parseInt(String(s.region == null ? "" : s.region).replace(/\D/g, ""), 10) || 0, kota: s.kota || "",
         banks: bankSet.size, bankList: [...bankSet.values()], kelolaan, byBisnis, pers, pegawai,
         rasio: pegawai ? kelolaan / pegawai : 0,
-        mesinHitung: num(i.mesin_hitung), mesinSortir: num(i.mesin_sortir), mobil: num(i.mobil_cr_flm)
+        mesinHitung: num(i.mesin_hitung), mesinSortir: num(i.mesin_sortir), mobil: num(i.mobil_cr_flm),
+        alamat: (prof[sid(s.id)] || {}).alamat || "", fotoSrcs: profilImgSources(prof[sid(s.id)])
       };
     });
 
