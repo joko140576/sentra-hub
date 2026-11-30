@@ -18,10 +18,33 @@
 .rasio.r-mid{background:#f59e0b}
 .rasio.r-good{background:#16a34a}
 .rasio.r-none{background:#94a3b8}
+/* ---------- overlay loading (tengah layar) ---------- */
+#loadOv{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(243,245,251,.86);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:opacity .35s ease,visibility .35s ease}
+#loadOv.hide{opacity:0;visibility:hidden;pointer-events:none}
+.ld-box{display:flex;flex-direction:column;align-items:center;gap:18px;padding:30px 38px;border-radius:22px;background:#fff;border:1px solid var(--line);box-shadow:0 24px 60px rgba(14,26,58,.16)}
+.ld-ring{position:relative;width:64px;height:64px}
+.ld-ring i{position:absolute;inset:0;border-radius:50%;border:4px solid var(--blue-soft)}
+.ld-ring i:nth-child(2){border-color:transparent;border-top-color:var(--blue);animation:ldspin .9s linear infinite}
+.ld-ring i:nth-child(3){inset:11px;border-color:transparent;border-bottom-color:var(--gold);animation:ldspin 1.4s linear infinite reverse}
+.ld-ring b{position:absolute;inset:0;display:grid;place-items:center;color:var(--blue);font-size:20px}
+.ld-t{font-weight:700;color:var(--ink);font-size:15px;text-align:center}
+.ld-s{font-size:12.5px;color:var(--muted);text-align:center;margin-top:-12px}
+.ld-dots::after{content:"";animation:lddots 1.4s steps(4,end) infinite}
+@keyframes ldspin{to{transform:rotate(360deg)}}
+@keyframes lddots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+@media (prefers-reduced-motion:reduce){.ld-ring i,.ld-dots::after{animation-duration:3s}}
 </style>
 <style id="auth-hide">html{visibility:hidden}</style>
 </head>
 <body>
+
+<div id="loadOv" role="status" aria-live="polite" aria-label="Memuat data">
+  <div class="ld-box">
+    <div class="ld-ring"><i></i><i></i><i></i><b><svg class="ic"><use href="#i-bank"/></svg></b></div>
+    <div class="ld-t">Memuat data<span class="ld-dots"></span></div>
+    <div class="ld-s">Mengambil data terbaru dari Google Sheets</div>
+  </div>
+</div>
 
 <nav class="nav">
   <div class="container nav-in">
@@ -463,12 +486,14 @@
       ? `<span class="dot demo"></span> ${failed ? "Gagal terhubung · data demo" : "Mode demo (GAS_URL kosong)"}`
       : `<span class="dot"></span> Live · Google Sheets · ${hh}`;
   }
+  const loadOv = $("#loadOv");
   async function refresh() {
-    const btn = $("#refresh"); btn.disabled = true;
+    const btn = $("#refresh"); btn.disabled = true; loadOv.classList.remove("hide");
     try { const { raw, demo } = await A.loadData(); agg = A.aggregate(raw); setStatus(demo); }
     catch (e) { A.toast("Gagal memuat Google Sheets: " + e.message + ". Menampilkan data demo.", "error"); agg = A.aggregate(A.seedRaw()); setStatus(true, true); }
     try { drawMap(); } catch (e) { console.error("drawMap:", e); }
-    drawKpis(); drawCharts(); btn.disabled = false;
+    try { drawKpis(); drawCharts(); } catch (e) { console.error("draw:", e); }
+    btn.disabled = false; loadOv.classList.add("hide");
   }
   $("#refresh").addEventListener("click", refresh);
   emptyPanel(); refresh();
