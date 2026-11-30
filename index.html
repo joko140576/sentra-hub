@@ -228,6 +228,13 @@
   const metric = (ic, tone, l, v, s) =>
     `<div class="metric"><span class="m-ico ${tone}">${icon(ic)}</span><div><div class="m-label">${l}</div><div class="m-value">${v}</div>${s ? `<div class="m-sub">${s}</div>` : ""}</div></div>`;
 
+  // nama pimpinan (sheet Personil kolom C, relasi id_sentra) ditampilkan tepat di bawah alamat
+  function pimpinanLine(s, cls) {
+    return s.pimpinan
+      ? `<div class="${cls}">${icon("users")}<span><small>Pimpinan</small><b>${esc(s.pimpinan)}</b></span></div>`
+      : `<div class="${cls} empty">${icon("users")}<span><small>Pimpinan</small><b>Belum diisi di sheet Personil</b></span></div>`;
+  }
+
   function sentraCard(s) {
     const srcs = s.fotoSrcs || [];
     const foto = srcs.length
@@ -236,6 +243,7 @@
     const alamat = s.alamat
       ? `<div class="scard-addr">${icon("pin")}<span>${esc(s.alamat).replace(/\n/g, "<br>")}</span></div>`
       : `<div class="scard-addr empty">${icon("pin")}<span>Alamat belum diisi di sheet ProfilCOU</span></div>`;
+    const pimpinan = pimpinanLine(s, "scard-pim");
     return `<article class="scard">
       <div class="scard-head"><h4>${esc(s.nama)}</h4>
         <div class="badges"><span class="chip gold">${esc(s.divisi)}</span><span class="chip blue">Region ${s.region}</span></div></div>
@@ -243,6 +251,7 @@
         <div class="sc-col">
           <div class="scard-photo">${foto}</div>
           ${alamat}
+          ${pimpinan}
         </div>
         <div class="sc-col">
           <div class="sc-title">${icon("bank")} User &amp; Kelolaan</div>
@@ -288,6 +297,7 @@
       <div class="rcard-head"><h4>${esc(s.nama)}</h4>
         <div class="badges"><span class="chip gold">${esc(s.divisi)}</span><span class="chip blue">Region ${s.region}</span></div></div>
       ${alamat}
+      ${pimpinanLine(s, "rcard-pim")}
       <dl class="rcard-list">
         <div><dt>${icon("bank")} User / Bank</dt><dd>${fmtNum(s.banks)}</dd></div>
         <div><dt>${icon("cash")} Kelolaan</dt><dd>${fmtNum(s.kelolaan)}</dd></div>

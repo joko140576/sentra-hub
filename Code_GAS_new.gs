@@ -131,6 +131,7 @@ function doGet(e) {
       kelolaan: kf.rows,
       banks: readBankHeaders_(),
       personil: readPersonil_().rows,
+      pimpinan: readPimpinan_(),   // relasi Personil.id_sentra (kolom A) -> pimpinan (kolom C) ke Sentra.id
       personil_cols: persCols_().map(function (c) { return { k: c.k, l: c.l }; }),
       infrastruktur: readInfra_(),
       profil: readProfil_(),
@@ -463,6 +464,22 @@ function readPersonil_() {
   });
   out.forEach(function (o) { o.total_pegawai = o.posisi.reduce(function (a, x) { return a + x.v; }, 0); });
   return { rows: out, cols: cols };
+}
+
+/* Tabel relasi PIMPINAN: Personil.id_sentra (kolom A, kunci relasi) -> nama pimpinan (kolom C).
+   Dibaca apa adanya dari sheet Personil; frontend menyambungkannya ke sheet Sentra lewat id_sentra = Sentra.id. */
+function readPimpinan_() {
+  const sh = sheet_('Personil'), last = sh.getLastRow();
+  if (last < 2) return [];
+  const v = sh.getRange(2, 1, last - 1, 3).getValues();
+  const out = [];
+  v.forEach(function (r) {
+    const id = String(r[0] == null ? '' : r[0]).trim();
+    const pim = String(r[2] == null ? '' : r[2]).trim();
+    if (!id || SKIP_ROW_.test(id) || !pim) return;
+    out.push({ id_sentra: id, pimpinan: pim });
+  });
+  return out;
 }
 
 function findPersonilRow_(sh, id, nama) {

@@ -9,7 +9,7 @@
   "use strict";
 
   const CONFIG = {
-    GAS_URL: "https://script.google.com/macros/s/AKfycbzG-9zySKvvpGv7Sg-1bmfMULOm32KeL0kdc_KSHnYipmW9Cb3EdVZr-K5hvqubWW8W/exec"
+    GAS_URL: "https://script.google.com/macros/s/AKfycbyPAhX_Kf7oT9NOjLObbfyH5hBuhqxjVFSP_VL8WWUinHCytEncjIhJKRLdGxsnq2q5/exec"
   };
 
   // ---------- sesi login ----------
@@ -284,6 +284,8 @@
       raw.personil.push({ id_sentra: id, nama_sentra: s.nama, kasir: p[0], custody_restock: p[1], custody_flm: p[2], custody_driver: p[3], admin: p[4], manager: p[5], asmen: p[6] });
       raw.infrastruktur.push({ id_sentra: id, nama_sentra: s.nama, mobil_cr_flm: s.infra[2], mobil_cit: 0, mesin_hitung: s.infra[0], mesin_sortir: s.infra[1] });
     });
+    const DEMO_PIM = ["Budi Santoso", "Rina Wijaya", "Ahmad Fauzi", "Dewi Lestari", "Hendra Gunawan", "Siti Rahmawati", "Agus Pranoto", "Made Wirawan", "Yusuf Hakim", "Dian Kurniawan", "Rudi Hartono", "Maria Tampi"];
+    raw.pimpinan = raw.sentra.map((x, i) => ({ id_sentra: x.id, pimpinan: DEMO_PIM[i % DEMO_PIM.length] }));
     return raw;
   }
 
@@ -452,6 +454,15 @@
     profilRows(raw).forEach((r) => { if (r.id_sentra) m[sid(r.id_sentra)] = r; });
     return m;
   }
+  // Tabel relasi pimpinan: sheet Personil (id_sentra -> kolom C), primary key = id_sentra (sama dengan Sentra.id)
+  function pimpinanMap(raw) {
+    const m = {};
+    normRows((raw && raw.pimpinan) || []).forEach((r) => {
+      const id = sid(r.id_sentra), nm = String(r.pimpinan == null ? "" : r.pimpinan).trim();
+      if (id && nm && !m[id]) m[id] = nm;
+    });
+    return m;
+  }
   // ambil ID file Google Drive dari berbagai bentuk link (/file/d/ID/view, open?id=ID, uc?id=ID, thumbnail?id=ID, lh3 .../d/ID)
   function driveId(u) {
     u = String(u || "").trim();
@@ -486,6 +497,7 @@
     const allBanks = new Set();
     let relasi = 0;
     const prof = profilMap(raw0);   // sheet ProfilCOU, kunci = id_sentra (relasi ke sheet Sentra)
+    const pim = pimpinanMap(raw0);  // sheet Personil kolom C, kunci = id_sentra (relasi ke sheet Sentra)
 
     const sentras = (raw.sentra || []).filter((s) => s.nama_sentra || s.id).map((s) => {
       const k = pick(kel, kelN, s), p = pick(per, perN, s)[0] || {}, i = pick(inf, infN, s)[0] || {};
@@ -522,7 +534,9 @@
         banks: bankSet.size, bankList: [...bankSet.values()], kelolaan, byBisnis, pers, pegawai,
         rasio: pegawai ? kelolaan / pegawai : 0,
         mesinHitung: num(i.mesin_hitung), mesinSortir: num(i.mesin_sortir), mobil: num(i.mobil_cr_flm), mobilCit: num(i.mobil_cit),
-        alamat: (prof[sid(s.id)] || {}).alamat || "", fotoSrcs: profilImgSources(prof[sid(s.id)])
+        alamat: (prof[sid(s.id)] || {}).alamat || "",
+        pimpinan: pim[sid(s.id)] || String(p.pimpinan || "").trim(),   // relasi id_sentra; cadangan: baris personil yang cocok
+        fotoSrcs: profilImgSources(prof[sid(s.id)])
       };
     });
 
@@ -673,5 +687,5 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind); else bind();
   })();
 
-  window.SentraAPI = { CONFIG, getSession, login, logout, CITIES, findCity, loadData, loadPjpur, submitData, saveKelolaan, deleteKelolaan, savePersonil, deletePersonil, saveInfrastruktur, deleteInfrastruktur, profilRows, profilMap, profilImgSources, aggregate, seedRaw, fmtNum, fmtRp, rasioInfo, fmtRasio, RASIO_IDEAL, esc, toast, icon, heroArt, isDemo: () => !CONFIG.GAS_URL };
+  window.SentraAPI = { CONFIG, getSession, login, logout, CITIES, findCity, loadData, loadPjpur, submitData, saveKelolaan, deleteKelolaan, savePersonil, deletePersonil, saveInfrastruktur, deleteInfrastruktur, profilRows, profilMap, pimpinanMap, profilImgSources, aggregate, seedRaw, fmtNum, fmtRp, rasioInfo, fmtRasio, RASIO_IDEAL, esc, toast, icon, heroArt, isDemo: () => !CONFIG.GAS_URL };
 })();
