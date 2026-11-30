@@ -82,17 +82,18 @@
       <div class="fsec-head"><span class="ico violet"><svg class="ic"><use href="#i-users"/></svg></span>
         <div><small>Langkah 3 dari 4</small><h2>Personil</h2><p>Jumlah pegawai per posisi</p></div></div>
       <div class="grid g3" id="persGrid"></div>
-      <div class="total-pill"><span>Total pegawai (poin 1 – 7)</span><b id="tPeg">0</b></div>
+      <div class="total-pill"><span>Total pegawai (kolom D – O)</span><b id="tPeg">0</b></div>
     </section>
 
     <!-- SECTION 4 -->
     <section class="card fsec">
       <div class="fsec-head"><span class="ico teal"><svg class="ic"><use href="#i-truck"/></svg></span>
         <div><small>Langkah 4 dari 4</small><h2>Infrastruktur</h2><p>Unit mesin dan armada yang dimiliki sentra</p></div></div>
-      <div class="grid g3">
+      <div class="grid g2">
+        <div class="field"><label for="mb">Jumlah Mobil CR FLM</label><input id="mb" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
+        <div class="field"><label for="mc">Jumlah Mobil CIT</label><input id="mc" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
         <div class="field"><label for="mh">Jumlah Mesin Hitung</label><input id="mh" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
         <div class="field"><label for="ms">Jumlah Mesin Sortir</label><input id="ms" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
-        <div class="field"><label for="mb">Jumlah Mobil CR FLM</label><input id="mb" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
       </div>
     </section>
 
@@ -135,7 +136,7 @@
   $("#yr").textContent = new Date().getFullYear();
   $("#heroArt").innerHTML = A.heroArt();
 
-  const PERS = [
+  let PERS = [
     ["driver", "Jumlah Pegawai Kasir"], ["custody_restock", "Jumlah Pegawai Custody Restock"], ["custody_flm", "Jumlah Pegawai Custody-FLM"],
     ["custody_driver", "Jumlah Pegawai Custody-Driver"], ["admin", "Jumlah Pegawai Admin"], ["manager", "Jumlah Manager"], ["asmen", "Jumlah Asmen"]
   ];
@@ -143,12 +144,16 @@
   // opsi dropdown
   A.CITIES.forEach((c) => $("#kota").insertAdjacentHTML("beforeend", `<option>${esc(c.name)}</option>`));
   for (let i = 1; i <= 10; i++) $("#region").insertAdjacentHTML("beforeend", `<option>${i}</option>`);
-  $("#persGrid").innerHTML = PERS.map(([k, l], i) =>
-    `<div class="field"><label for="p_${k}">${i + 1}) ${l}</label><input id="p_${k}" data-p="${k}" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>`).join("");
+  function buildPersGrid() {
+    $("#persGrid").innerHTML = PERS.map(([k, l], i) =>
+      `<div class="field"><label for="p_${k}">${i + 1}) ${esc(l)}</label><input id="p_${k}" data-p="${k}" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>`).join("");
+  }
+  buildPersGrid();
 
   // status koneksi + daftar sentra existing
   A.loadData().then(({ raw, demo }) => {
     $("#status").innerHTML = demo ? `<span class="dot demo"></span> Mode demo — data tersimpan di browser ini` : `<span class="dot"></span> Terhubung ke Google Sheets`;
+    if (raw.personil_cols && raw.personil_cols.length) { PERS = raw.personil_cols.map((c) => [c.k, c.l]); buildPersGrid(); }   // posisi mengikuti header sheet Personil (D..O)
     $("#dlSentra").innerHTML = (raw.sentra || []).map((s) => `<option value="${esc(s.nama_sentra)}">`).join("");
   }).catch(() => { $("#status").innerHTML = `<span class="dot demo"></span> Belum bisa terhubung ke Google Sheets`; });
 
@@ -224,7 +229,7 @@
       sentra: { nama_sentra: nama, divisi, region: Number(region), kota: $("#kota").value },
       kelolaan: rows.map((r) => ({ nama_bank: r.bank, bisnis: r.bisnis, jumlah_kelolaan: r.jml })),
       personil,
-      infrastruktur: { mesin_hitung: nInt($("#mh").value), mesin_sortir: nInt($("#ms").value), mobil_cr_flm: nInt($("#mb").value) }
+      infrastruktur: { mobil_cr_flm: nInt($("#mb").value), mobil_cit: nInt($("#mc").value), mesin_hitung: nInt($("#mh").value), mesin_sortir: nInt($("#ms").value) }
     };
 
     const btn = $("#btnSave"); btn.disabled = true; btn.textContent = "Menyimpan…";

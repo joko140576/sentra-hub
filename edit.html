@@ -85,7 +85,7 @@
     <div class="card tbl-card">
       <div class="tbl-wrap">
         <table class="dt">
-          <thead><tr>
+          <thead><tr id="phead">
             <th>ID</th><th>Nama Sentra</th><th>Divisi</th><th>Region</th>
             <th class="num">Kasir</th><th class="num">Cust. Restock</th><th class="num">Cust. FLM</th><th class="num">Cust. Driver</th>
             <th class="num">Admin</th><th class="num">Manager</th><th class="num">Asmen</th><th class="num">Total</th><th class="td-act">Aksi</th>
@@ -108,13 +108,13 @@
         <table class="dt">
           <thead><tr>
             <th>ID</th><th>Nama Sentra</th><th>Divisi</th><th>Region</th>
-            <th class="num">Mesin Hitung</th><th class="num">Mesin Sortir</th><th class="num">Mobil CR FLM</th><th class="td-act">Aksi</th>
+            <th class="num">Mobil CR FLM</th><th class="num">Mobil CIT</th><th class="num">Mesin Hitung</th><th class="num">Mesin Sortir</th><th class="td-act">Aksi</th>
           </tr></thead>
-          <tbody id="itbody"><tr><td colspan="8" class="empty-row">Memuat data…</td></tr></tbody>
+          <tbody id="itbody"><tr><td colspan="9" class="empty-row">Memuat data…</td></tr></tbody>
         </table>
       </div>
     </div>
-    <p class="note">Infrastruktur tersimpan per sentra (sheet <b>Infrastruktur</b>). Klik <b>Edit</b> untuk mengubah jumlah mesin hitung, mesin sortir, dan mobil CR FLM. Tombol <b>Hapus</b> menghapus seluruh data infrastruktur sentra tersebut (data sentra, kelolaan, dan personil tidak ikut terhapus).</p>
+    <p class="note">Infrastruktur tersimpan per sentra (sheet <b>Infrastruktur</b>). Klik <b>Edit</b> untuk mengubah jumlah mobil CR FLM, mobil CIT, mesin hitung, dan mesin sortir. Tombol <b>Hapus</b> menghapus seluruh data infrastruktur sentra tersebut (data sentra, kelolaan, dan personil tidak ikut terhapus).</p>
   </section>
 </main>
 
@@ -151,7 +151,7 @@
       <div class="grid g2" id="pFields"></div>
     </div>
     <div class="modal-f">
-      <div class="sum" style="font-size:12px;color:var(--muted);font-weight:600"><b id="pTotal" style="display:block;font-family:'Sora';font-size:17px;color:var(--navy)">0</b>Total pegawai (poin 1 – 7)</div>
+      <div class="sum" style="font-size:12px;color:var(--muted);font-weight:600"><b id="pTotal" style="display:block;font-family:'Sora';font-size:17px;color:var(--navy)">0</b>Total pegawai (kolom D – O)</div>
       <div style="display:flex;gap:10px">
         <button type="button" class="btn" id="pCancel">Batal</button>
         <button type="button" class="btn btn-gold" id="pSave"><svg class="ic"><use href="#i-check"/></svg> Simpan</button>
@@ -215,17 +215,17 @@
   let editing = null;     // sentra yang sedang diedit di modal
   let pRows = [];         // satu baris per sentra: { id, nama, divisi, region, kota, has, v:{driver,...}, total }
   let pEditing = null;    // sentra yang sedang diedit di modal personil
-  const PERS = [["driver", "Jumlah Pegawai Kasir"], ["custody_restock", "Jumlah Pegawai Custody Restock"], ["custody_flm", "Jumlah Pegawai Custody-FLM"],
+  let PERS = [["driver", "Jumlah Pegawai Kasir"], ["custody_restock", "Jumlah Pegawai Custody Restock"], ["custody_flm", "Jumlah Pegawai Custody-FLM"],
                 ["custody_driver", "Jumlah Pegawai Custody-Driver"], ["admin", "Jumlah Pegawai Admin"], ["manager", "Jumlah Manager"], ["asmen", "Jumlah Asmen"]];
   const nInt = (v) => Math.max(0, Math.floor(parseNum(v)));
   let iRows = [];         // satu baris per sentra: { id, nama, divisi, region, kota, has, v:{mesin_hitung,...} }
   let iEditing = null;    // sentra yang sedang diedit di modal infrastruktur
-  const INFRA = [["mesin_hitung", "Jumlah Mesin Hitung"], ["mesin_sortir", "Jumlah Mesin Sortir"], ["mobil_cr_flm", "Jumlah Mobil CR FLM"]];
+  const INFRA = [["mobil_cr_flm", "Jumlah Mobil CR FLM"], ["mobil_cit", "Jumlah Mobil CIT"], ["mesin_hitung", "Jumlah Mesin Hitung"], ["mesin_sortir", "Jumlah Mesin Sortir"]];
 
   /* ---------- tab / hash ---------- */
   const TABS = { kelolaan: ["Edit Kelolaan", "Ubah, tambah, atau hapus jumlah kelolaan per bank untuk setiap sentra. Perubahan langsung tersimpan ke Google Sheets."],
                  personil: ["Edit Personil", "Ubah jumlah pegawai per posisi untuk setiap sentra."],
-                 infrastruktur: ["Edit Infrastruktur", "Ubah jumlah mesin hitung, mesin sortir, dan mobil CR FLM tiap sentra."] };
+                 infrastruktur: ["Edit Infrastruktur", "Ubah jumlah mobil CR FLM, mobil CIT, mesin hitung, dan mesin sortir tiap sentra."] };
   function route() {
     const t = TABS[location.hash.slice(1)] ? location.hash.slice(1) : "kelolaan";
     $("#pageTitle").textContent = TABS[t][0]; $("#pageDesc").textContent = TABS[t][1];
@@ -238,8 +238,23 @@
   }
   window.addEventListener("hashchange", route); route();
 
+  /* ---------- posisi personil dinamis (header sheet Personil kolom D..O) ---------- */
+  function buildPers(cols) {
+    PERS = cols.map((c) => [c.k, c.l]);
+    $("#phead").innerHTML = `<th>ID</th><th>Nama Sentra</th><th>Divisi</th><th>Region</th>` +
+      PERS.map(([k, l]) => `<th class="num">${esc(l)}</th>`).join("") + `<th class="num">Total</th><th class="td-act">Aksi</th>`;
+    $("#pFields").innerHTML = PERS.map(([k, l], i) =>
+      `<div class="field"><label for="pm_${k}">${i + 1}) ${esc(l)}</label><input id="pm_${k}" data-pm="${k}" inputmode="numeric" placeholder="0"></div>`).join("");
+  }
+  const persVal = (rec, k) => {
+    if (!rec) return 0;
+    if (Array.isArray(rec.posisi)) { const x = rec.posisi.find((q) => q.k === k); return x ? x.v : 0; }
+    return (k === "driver" && (rec.driver === undefined || rec.driver === "")) ? rec.kasir : rec[k];
+  };
+
   /* ---------- muat & susun data ---------- */
   function build(raw) {
+    if (raw.personil_cols && raw.personil_cols.length) buildPers(raw.personil_cols);
     const sentra = normRows(raw.sentra), kel = normRows(raw.kelolaan);
     const byId = {};
     kel.forEach((r) => { const k = sid(r.id_sentra); (byId[k] = byId[k] || []).push(r); });
@@ -263,7 +278,7 @@
     pRows = sentra.filter((s) => s.id || s.nama_sentra).map((s) => {
       const rec = pById[sid(s.id)] || pByName[String(s.nama_sentra || "").trim().toLowerCase()] || null;
       const v = {};
-      PERS.forEach(([k]) => { const raw0 = rec ? ((k === "driver" && (rec.driver === undefined || rec.driver === "")) ? rec.kasir : rec[k]) : 0; v[k] = nInt(raw0); });
+      PERS.forEach(([k]) => { v[k] = nInt(persVal(rec, k)); });
       return { id: s.id, nama: s.nama_sentra, divisi: s.divisi, region: parseInt(String(s.region == null ? "" : s.region).replace(/\D/g, ""), 10) || "", kota: s.kota || "",
                has: !!rec, v, total: PERS.reduce((a, [k]) => a + v[k], 0) };
     });
@@ -306,7 +321,7 @@
         <td>${esc(r.id)}</td>
         <td><b>${esc(r.nama)}</b><div class="hint">${esc(r.kota)}</div></td>
         <td>${esc(r.divisi)}</td><td>${r.region ? "Region " + r.region : "–"}</td>
-        ${r.has ? PERS.map(([k]) => `<td class="num">${fmtNum(r.v[k])}</td>`).join("") : `<td colspan="7" class="hint" style="text-align:center">belum ada data</td>`}
+        ${r.has ? PERS.map(([k]) => `<td class="num">${fmtNum(r.v[k])}</td>`).join("") : `<td colspan="${PERS.length}" class="hint" style="text-align:center">belum ada data</td>`}
         <td class="num"><b>${fmtNum(r.total)}</b></td>
         <td class="td-act">
           <button type="button" class="btn-edit" data-pact="edit" data-id="${esc(r.id)}">${icon(r.has ? "edit" : "plus")} ${r.has ? "Edit" : "Tambah"}</button>
@@ -322,11 +337,11 @@
         <td>${esc(r.id)}</td>
         <td><b>${esc(r.nama)}</b><div class="hint">${esc(r.kota)}</div></td>
         <td>${esc(r.divisi)}</td><td>${r.region ? "Region " + r.region : "–"}</td>
-        ${r.has ? INFRA.map(([k]) => `<td class="num">${fmtNum(r.v[k])}</td>`).join("") : `<td colspan="3" class="hint" style="text-align:center">belum ada data</td>`}
+        ${r.has ? INFRA.map(([k]) => `<td class="num">${fmtNum(r.v[k])}</td>`).join("") : `<td colspan="4" class="hint" style="text-align:center">belum ada data</td>`}
         <td class="td-act">
           <button type="button" class="btn-edit" data-iact="edit" data-id="${esc(r.id)}">${icon(r.has ? "edit" : "plus")} ${r.has ? "Edit" : "Tambah"}</button>
           <button type="button" class="btn-del" data-iact="del" data-id="${esc(r.id)}" ${r.has ? "" : "disabled"}>${icon("trash")} Hapus</button>
-        </td></tr>`).join("") : `<tr><td colspan="8" class="empty-row">Tidak ada sentra yang cocok.</td></tr>`;
+        </td></tr>`).join("") : `<tr><td colspan="9" class="empty-row">Tidak ada sentra yang cocok.</td></tr>`;
   }
 
   function setStatus(demo, failed) {
@@ -338,7 +353,7 @@
   async function load() {
     const btn = $("#refresh"); btn.disabled = true;
     try { const { raw, demo } = await A.loadData(); build(raw); setStatus(demo); }
-    catch (e) { A.toast("Gagal memuat Google Sheets: " + e.message, "error"); setStatus(true, true); $("#tbody").innerHTML = `<tr><td colspan="8" class="empty-row">Data tidak dapat dimuat. Coba klik “Muat ulang”.</td></tr>`; $("#ptbody").innerHTML = `<tr><td colspan="13" class="empty-row">Data tidak dapat dimuat. Coba klik “Muat ulang”.</td></tr>`; $("#itbody").innerHTML = `<tr><td colspan="8" class="empty-row">Data tidak dapat dimuat. Coba klik “Muat ulang”.</td></tr>`; }
+    catch (e) { A.toast("Gagal memuat Google Sheets: " + e.message, "error"); setStatus(true, true); $("#tbody").innerHTML = `<tr><td colspan="8" class="empty-row">Data tidak dapat dimuat. Coba klik “Muat ulang”.</td></tr>`; $("#ptbody").innerHTML = `<tr><td colspan="13" class="empty-row">Data tidak dapat dimuat. Coba klik “Muat ulang”.</td></tr>`; $("#itbody").innerHTML = `<tr><td colspan="9" class="empty-row">Data tidak dapat dimuat. Coba klik “Muat ulang”.</td></tr>`; }
     render(); renderP(); renderI(); btn.disabled = false;
   }
   $("#refresh").addEventListener("click", load);

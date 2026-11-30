@@ -25,10 +25,11 @@ const SHEETS = {
   Sentra:        ['id', 'nama_sentra', 'divisi', 'region', 'kota', 'updated_at'],
   Kelolaan:      ['id_sentra', 'nama_sentra', 'nama_bank', 'bisnis', 'jumlah_kelolaan'],
   Personil:      ['id_sentra', 'nama_sentra', 'driver', 'custody_restock', 'custody_flm', 'custody_driver', 'admin', 'manager', 'asmen', 'total_pegawai'],
-  Infrastruktur: ['id_sentra', 'nama_sentra', 'mesin_hitung', 'mesin_sortir', 'mobil_cr_flm'],
+  Infrastruktur: ['id_sentra', 'nama_sentra', 'mobil_cr_flm', 'mobil-cit', 'mesin_hitung', 'mesin_sortir'],
   ProfilCOU:     ['id_sentra', 'nama_sentra', 'alamat', 'gambar_url', 'gambar_id', 'updated_at']
 };
 const DIVISI = ['Opr 1', 'Opr 2'];
+function normDivisi_(v) { const m = /opr\W*(\d)/i.exec(String(v || '')); return m ? 'OPR-' + m[1] : ''; }
 const BISNIS = ['CR & FLM', 'CIT', 'SLM'];
 
 /* ---------------- LOGIN (sheet "users": kolom user & password) ----------------
@@ -36,7 +37,7 @@ const BISNIS = ['CR & FLM', 'CIT', 'SLM'];
    - Login benar -> dibuat token acak, disimpan di CacheService (maks 6 jam).
    - Semua aksi baca/tulis data WAJIB membawa token ini.
    - 5x salah berturut-turut untuk user yang sama -> dikunci 5 menit. */
-const USERS_SS_ID = '15Yd-3IcukNwFIfmhI6hy8j0e_80FK-ix8d6AKqMwtd8';
+const USERS_SS_ID = '1NnCNC1nbjJ0b6-JsnCs2cWAUHW3v43oNViTJRg9PfCg';   // OPERASIONAL-HUB 2026 (sheet users ada di spreadsheet yang sama dengan data)
 const USERS_SHEET = 'users';
 const SESSION_TTL = 21600;   // detik (6 jam = batas maksimal CacheService)
 const MAX_FAIL = 5;
@@ -122,14 +123,18 @@ function doGet(e) {
     }
     // <<< PJPUR
 
+    const kf = readKelolaanFull_();
+    const tot = kf.rows.reduce(function (a, r) { return a + (Number(r.jumlah_kelolaan) || 0); }, 0);
     return json_({
       ok: true,
-      sentra: readSheet_('Sentra'),
-      kelolaan: readKelolaan_(),
+      sentra: readSheet_('Sentra'),   // sentra tanpa pasangan di sheet Sentra tidak ditampilkan/dihitung (dilaporkan di meta)
+      kelolaan: kf.rows,
       banks: readBankHeaders_(),
-      personil: readSheet_('Personil'),
-      infrastruktur: readSheet_('Infrastruktur'),
+      personil: readPersonil_().rows,
+      personil_cols: persCols_().map(function (c) { return { k: c.k, l: c.l }; }),
+      infrastruktur: readInfra_(),
       profil: readProfil_(),
+      meta: { spreadsheet: ss_().getName(), kelolaan_total: tot, kelolaan_baris: kf.rows.length, bank_header: readBankHeaders_().length, sentra_tanpa_pasangan: kf.extra.map(function (s) { return s.nama_sentra; }) },
       ts: new Date().toISOString()
     });
   } catch (err) {
@@ -179,7 +184,8 @@ function saveSubmission_(b) {
   const s = b.sentra || {};
   const nama = String(s.nama_sentra || '').trim();
   if (!nama) throw new Error('Nama sentra wajib diisi');
-  if (DIVISI.indexOf(s.divisi) < 0) throw new Error('Divisi tidak valid');
+  const divisi = normDivisi_(s.divisi);
+  if (divisi !== 'OPR-1' && divisi !== 'OPR-2') throw new Error('Divisi tidak valid');
   const region = Number(s.region);
   if (!(region >= 1 && region <= 10)) throw new Error('Region harus 1 - 10');
   const kota = String(s.kota || '').trim();
@@ -192,28 +198,37 @@ function saveSubmission_(b) {
 
   const n = function (v) { return Math.max(0, Math.floor(Number(v) || 0)); };
   const p = b.personil || {}, inf = b.infrastruktur || {};
-  const pers = [n(p.driver), n(p.custody_restock), n(p.custody_flm), n(p.custody_driver), n(p.admin), n(p.manager), n(p.asmen)];
-  const totalPeg = pers.reduce(function (a, c) { return a + c; }, 0);
 
   const now = new Date().toISOString();
   const shS = sheet_('Sentra');
   const rows = readSheet_('Sentra');
   const found = rows.filter(function (r) { return String(r.nama_sentra).trim().toLowerCase() === nama.toLowerCase(); })[0];
+
+  // kolom sheet Sentra dicari lewat NAMA header (urutan kolom bebas: id, nama_sentra, kantor, divisi, region, kota, ...)
+  const hdr = shS.getRange(1, 1, 1, Math.max(shS.getLastColumn(), 1)).getValues()[0]
+    .map(function (h) { return String(h).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); });
+  const ALIAS_S = { id: ['id', 'id_sentra'], nama_sentra: ['nama_sentra', 'nama'], divisi: ['divisi'], region: ['region'], kota: ['kota'], updated_at: ['updated_at'] };
+  const colOfS = function (k) { const al = ALIAS_S[k] || [k]; for (var q = 0; q < al.length; q++) { const x = hdr.indexOf(al[q]); if (x >= 0) return x; } return -1; };
+  if (colOfS('id') < 0) throw new Error('Sheet Sentra harus punya kolom header "id"');
+  const put = function (rowNo, vals) { Object.keys(vals).forEach(function (k) { const c = colOfS(k); if (c >= 0) shS.getRange(rowNo, c + 1).setValue(vals[k]); }); };
+
   let id, updated = false;
   if (found) {
     id = found.id; updated = true;
-    const ids = shS.getRange(1, 1, shS.getLastRow(), 1).getValues().map(function (r) { return r[0]; });
-    shS.getRange(ids.indexOf(id) + 1, 1, 1, 6).setValues([[id, nama, s.divisi, 'Region ' + region, kota, now]]);
+    const ids = shS.getRange(1, colOfS('id') + 1, shS.getLastRow(), 1).getValues().map(function (r) { return String(r[0]).trim(); });
+    const rowNo = ids.indexOf(String(id).trim()) + 1;
+    if (rowNo < 1) throw new Error('Baris sentra ' + nama + ' tidak ditemukan');
+    put(rowNo, { nama_sentra: nama, divisi: divisi, region: region, kota: kota, updated_at: now });   // kolom "kantor" tidak diubah
   } else {
     const max = rows.reduce(function (m, r) { return Math.max(m, parseInt(String(r.id).replace(/\D/g, ''), 10) || 0); }, 0);
     id = 'S' + ('0' + (max + 1)).slice(-2);
     if (max + 1 > 99) id = 'S' + (max + 1);
-    shS.appendRow([id, nama, s.divisi, 'Region ' + region, kota, now]);
+    put(shS.getLastRow() + 1, { id: id, nama_sentra: nama, divisi: divisi, region: region, kota: kota, updated_at: now });   // "kantor" diisi manual di sheet
   }
 
   writeKelolaanWide_(id, nama, kel);
-  replaceRows_('Personil', id, [[id, nama].concat(pers).concat([totalPeg])]);
-  replaceRows_('Infrastruktur', id, [[id, nama, n(inf.mesin_hitung), n(inf.mesin_sortir), n(inf.mobil_cr_flm)]]);
+  writePersonilRow_(id, nama, p);
+  writeInfra_({ id: id, nama_sentra: nama }, { mobil_cr_flm: n(inf.mobil_cr_flm), mobil_cit: n(inf.mobil_cit), mesin_hitung: n(inf.mesin_hitung), mesin_sortir: n(inf.mesin_sortir) });
   return { id: id, updated: updated };
 }
 
@@ -236,6 +251,32 @@ function toNum_(v) {
 }
 function normName_(v) { return String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, ' ').replace(/^cou\s+/, ''); }
 
+/* Nama bank di header sheet Kelolaan sering terpotong/berbaris ganda ("MAN DIRI", "DANA MON", "GANE\nSHA").
+   cleanBank_ merapikan tampilan; bankKey_ = kunci pembanding (tanpa spasi, huruf kecil) agar "Mandiri" = "MAN DIRI". */
+const BANK_NAMES = { mandiri: 'Mandiri', danamon: 'Danamon', maybank: 'Maybank', bukopin: 'Bukopin', muamalat: 'Muamalat',
+  sulselbar: 'Sulselbar', kaltim: 'Kaltim', shinhan: 'Shinhan', ganesha: 'Ganesha', cimb: 'CIMB Niaga', cimbniaga: 'CIMB Niaga',
+  jatim: 'Jatim', panin: 'Panin', woori: 'Woori', hana: 'Hana', sumut: 'Sumut', arthagraha: 'Artha Graha', megasyariah: 'Mega Syariah', brk: 'BRK', bankmas: 'Bank MAS' };
+function bankKey_(v) { const k = String(v == null ? '' : v).toLowerCase().replace(/\s+/g, ''); return k === 'cimbniaga' ? 'cimb' : k; }
+function cleanBank_(v) {
+  const t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const k = t.toLowerCase().replace(/\s+/g, '');
+  return BANK_NAMES[k] || t;
+}
+
+/* Kelolaan -> Sentra: cocokkan lewat NAMA lebih dulu. ID hanya dipakai bila nama di sheet Sentra mirip
+   (penomoran ID antar sheet bisa berbeda, mis. S01 = Ambon di Kelolaan tapi Banda Aceh di sheet lain). */
+function matchSentra_(a, b, byId, byName) {
+  const nb = normName_(b);
+  if (nb && byName[nb]) return byName[nb];
+  if (!nb && byName[normName_(a)]) return byName[normName_(a)];
+  const s = byId[String(a || '').trim().toUpperCase()];
+  if (!s) return null;
+  if (!nb) return s;
+  const ns = normName_(s.nama_sentra);
+  return (ns.indexOf(nb) >= 0 || nb.indexOf(ns) >= 0) ? s : null;
+}
+const SKIP_ROW_ = /^(total|jumlah|grand total|sub ?total|rata)/i;
+
 // daftar bank = header kolom C dst. di sheet Kelolaan (format horizontal),
 // atau nilai unik kolom nama_bank (format lama). Dipakai untuk total user/bank.
 function readBankHeaders_() {
@@ -245,8 +286,8 @@ function readBankHeaders_() {
   const h = v[0].map(function (x) { return String(x).trim(); });
   const seen = {}, out = [];
   const add = function (name) {
-    const k = String(name).trim().toLowerCase().replace(/\s+/g, ' ');
-    if (k && !seen[k]) { seen[k] = 1; out.push(String(name).trim()); }
+    const k = bankKey_(name);
+    if (k && !seen[k]) { seen[k] = 1; out.push(cleanBank_(name)); }
   };
   const iBank = h.map(function (x) { return x.toLowerCase(); }).indexOf('nama_bank');
   if (iBank >= 0) v.slice(1).forEach(function (r) { add(r[iBank]); });
@@ -254,29 +295,46 @@ function readBankHeaders_() {
   return out;
 }
 
-function readKelolaan_() {
+function readKelolaan_() { return readKelolaanFull_().rows; }
+
+/* Format horizontal: A = id, B = nama sentra, C..AD = bank. Angka 0 / kosong DIABAIKAN.
+   Mengembalikan { rows: baris panjang, extra: sentra yang ada di Kelolaan tapi tidak ada di sheet Sentra }.
+   "extra" ikut dikirim sebagai sentra supaya total kelolaan = jumlah seluruh angka di sheet Kelolaan. */
+function readKelolaanFull_() {
   const sh = sheet_('Kelolaan');
   const v = sh.getDataRange().getValues();
-  if (v.length < 2) return [];
+  if (v.length < 2) return { rows: [], extra: [] };
   const h = v[0].map(function (x) { return String(x).trim(); });
   // format lama (panjang): ada kolom nama_bank
-  if (h.map(function (x) { return x.toLowerCase(); }).indexOf('nama_bank') >= 0) return readSheet_('Kelolaan');
+  if (h.map(function (x) { return x.toLowerCase(); }).indexOf('nama_bank') >= 0) return { rows: readSheet_('Kelolaan'), extra: [] };
 
   const sentra = readSheet_('Sentra'), byId = {}, byName = {};
   sentra.forEach(function (s) { byId[String(s.id).trim().toUpperCase()] = s; byName[normName_(s.nama_sentra)] = s; });
-  const out = [];
-  v.slice(1).forEach(function (r) {
+  const out = [], extra = [], usedId = {};
+  sentra.forEach(function (s) { usedId[String(s.id).trim().toUpperCase()] = 1; });
+  const seenExtra = {};
+  v.slice(1).forEach(function (r, i) {
     const a = String(r[0] == null ? '' : r[0]).trim(), b = String(r[1] == null ? '' : r[1]).trim();
     if (!a && !b) return;
-    const s = byId[a.toUpperCase()] || byName[normName_(a)] || byName[normName_(b)];
-    if (!s) return;
+    if (SKIP_ROW_.test(b) || SKIP_ROW_.test(a)) return;          // baris total/jumlah jangan ikut dihitung
+    var s = matchSentra_(a, b, byId, byName);
+    if (!s) {                                                      // tidak ada di sheet Sentra -> buat sentra sementara
+      const nk = normName_(b || a);
+      s = seenExtra[nk];
+      if (!s) {
+        const id = (a && !usedId[a.toUpperCase()]) ? a : 'K' + ('00' + (i + 2)).slice(-3);
+        usedId[id.toUpperCase()] = 1;
+        s = { id: id, nama_sentra: b || a, divisi: '', region: '', kota: '', kantor: '' };
+        seenExtra[nk] = s; extra.push(s);
+      }
+    }
     for (var c = 2; c < h.length; c++) {
       if (!h[c]) continue;
       const val = toNum_(r[c]);
-      if (val > 0) out.push({ id_sentra: s.id, nama_sentra: s.nama_sentra, nama_bank: h[c], bisnis: '-', jumlah_kelolaan: val });
+      if (val > 0) out.push({ id_sentra: s.id, nama_sentra: s.nama_sentra, nama_bank: cleanBank_(h[c]), bisnis: '-', jumlah_kelolaan: val });
     }
   });
-  return out;
+  return { rows: out, extra: extra };
 }
 
 function writeKelolaanWide_(id, nama, kel) {
@@ -285,10 +343,10 @@ function writeKelolaanWide_(id, nama, kel) {
   var lastCol = Math.max(2, sh.getLastColumn());
   var head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (x) { return String(x).trim(); });
   const colOf = {};
-  head.forEach(function (x, i) { if (i >= 2 && x) colOf[x.toLowerCase()] = i; });
+  head.forEach(function (x, i) { if (i >= 2 && x) colOf[bankKey_(x)] = i; });
   const sums = {};
   kel.forEach(function (r) {
-    const k = r.bank.toLowerCase();
+    const k = bankKey_(r.bank);
     if (!(k in colOf)) { head.push(r.bank); colOf[k] = head.length - 1; sh.getRange(1, head.length).setValue(r.bank); }
     sums[k] = (sums[k] || 0) + r.jml;
   });
@@ -297,7 +355,7 @@ function writeKelolaanWide_(id, nama, kel) {
   if (last > 1) {
     const ab = sh.getRange(2, 1, last - 1, 2).getValues();
     for (var i = 0; i < ab.length; i++) {
-      if (String(ab[i][0]).trim().toUpperCase() === String(id).toUpperCase() || normName_(ab[i][1]) === normName_(nama)) { rowIdx = i + 2; break; }
+      if (normName_(ab[i][1]) === normName_(nama) || String(ab[i][0]).trim().toUpperCase() === String(id).toUpperCase()) { rowIdx = i + 2; break; }
     }
   }
   if (rowIdx < 0) rowIdx = Math.max(last, 1) + 1;
@@ -339,7 +397,7 @@ function saveKelolaan_(b) {
     const jml = Math.max(0, toNum_(r && r.jumlah_kelolaan));
     if (!bank) return;
     if (jml <= 0) throw new Error('Jumlah kelolaan untuk ' + bank + ' harus lebih dari 0');
-    const k = bank.toLowerCase();
+    const k = bankKey_(bank);
     if (!(k in merged)) { merged[k] = { bank: bank, bisnis: '-', jml: 0 }; order.push(k); }
     merged[k].jml += jml;
   });
@@ -358,58 +416,208 @@ function deleteKelolaan_(b) {
   return { id_sentra: s.id, deleted: true };
 }
 
-/* ---------------- CRUD PERSONIL (menu Edit > Edit Personil) ----------------
-   personil_save   : { id_sentra, personil:{driver, custody_restock, custody_flm, custody_driver, admin, manager, asmen} }
-                     -> menimpa baris personil sentra tsb (total_pegawai dihitung ulang).
-   personil_delete : { id_sentra } -> menghapus baris personil sentra tsb. */
-const PERS_KEYS = ['driver', 'custody_restock', 'custody_flm', 'custody_driver', 'admin', 'manager', 'asmen'];
+/* ---------------- PERSONIL (sheet "Personil") ----------------
+   Struktur sheet: A = id_sentra, B = nama_sentra, C = Pimpinan (teks, tidak dihitung),
+   D sampai O = jumlah pegawai per posisi (Manager, Assistant, Leader, Scheduler, Admin, Restocker, FLM, ...).
+   Total pegawai = jumlah kolom D..O. Nama posisi diambil dari header baris 1, jadi menambah/mengganti nama posisi
+   cukup dilakukan di sheet. */
+const PERS_FIRST = 3, PERS_LAST = 14;   // indeks kolom (0 = A): D = 3 ... O = 14
+
+function colLetter_(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+
+function persCols_() {
+  const sh = sheet_('Personil');
+  const h = sh.getRange(1, 1, 1, PERS_LAST + 1).getValues()[0];
+  const cols = [], used = {};
+  for (var c = PERS_FIRST; c <= PERS_LAST; c++) {
+    const label = String(h[c] == null ? '' : h[c]).replace(/\s+/g, ' ').trim() || ('Kolom ' + colLetter_(c));
+    var k = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || ('kolom_' + colLetter_(c).toLowerCase());
+    if (used[k]) k = k + '_' + colLetter_(c).toLowerCase();
+    used[k] = 1;
+    cols.push({ c: c, k: k, l: label });
+  }
+  return cols;
+}
+
+// satu objek per sentra: { id_sentra, nama_sentra, pimpinan, total_pegawai (= D..O), posisi:[{k,l,v}] }
+function readPersonil_() {
+  const cols = persCols_(), sh = sheet_('Personil'), last = sh.getLastRow();
+  if (last < 2) return { rows: [], cols: cols };
+  const v = sh.getRange(2, 1, last - 1, PERS_LAST + 1).getValues();
+  const sentra = readSheet_('Sentra'), byId = {}, byName = {};
+  sentra.forEach(function (s) { byId[String(s.id).trim().toUpperCase()] = s; byName[normName_(s.nama_sentra)] = s; });
+  const byKey = {}, out = [];
+  v.forEach(function (r) {
+    const a = String(r[0] == null ? '' : r[0]).trim(), b = String(r[1] == null ? '' : r[1]).trim();
+    if (!a && !b) return;
+    if (SKIP_ROW_.test(b) || SKIP_ROW_.test(a)) return;
+    const s = matchSentra_(a, b, byId, byName);
+    const id = s ? s.id : a, nama = s ? s.nama_sentra : b, key = String(id).toUpperCase();
+    const posisi = cols.map(function (c) { return { k: c.k, l: c.l, v: Math.max(0, toNum_(r[c.c])) }; });
+    if (byKey[key]) {   // dua baris untuk sentra yang sama -> dijumlahkan
+      byKey[key].posisi.forEach(function (x, i) { x.v += posisi[i].v; });
+    } else {
+      byKey[key] = { id_sentra: id, nama_sentra: nama, pimpinan: String(r[2] == null ? '' : r[2]).trim(), posisi: posisi };
+      out.push(byKey[key]);
+    }
+  });
+  out.forEach(function (o) { o.total_pegawai = o.posisi.reduce(function (a, x) { return a + x.v; }, 0); });
+  return { rows: out, cols: cols };
+}
+
+function findPersonilRow_(sh, id, nama) {
+  const last = sh.getLastRow();
+  if (last < 2) return -1;
+  const ab = sh.getRange(2, 1, last - 1, 2).getValues();
+  for (var i = 0; i < ab.length; i++) {
+    if (normName_(ab[i][1]) === normName_(nama) || String(ab[i][0]).trim().toUpperCase() === String(id).toUpperCase()) return i + 2;
+  }
+  return -1;
+}
+
+// tulis kolom D..O untuk satu sentra (baris baru bila belum ada); kolom C (Pimpinan) tidak disentuh
+function writePersonilRow_(id, nama, obj) {
+  const cols = persCols_(), sh = sheet_('Personil');
+  var row = findPersonilRow_(sh, id, nama);
+  if (row < 0) { row = Math.max(sh.getLastRow(), 1) + 1; sh.getRange(row, 1, 1, 2).setValues([[id, nama]]); }
+  const vals = cols.map(function (c) {
+    const x = Number((obj || {})[c.k]);
+    if ((obj || {})[c.k] !== undefined && (obj || {})[c.k] !== '' && (!isFinite(x) || x < 0)) throw new Error('Nilai ' + c.l + ' tidak valid');
+    return Math.max(0, Math.floor(x || 0));
+  });
+  sh.getRange(row, PERS_FIRST + 1, 1, vals.length).setValues([vals]);
+  return vals.reduce(function (a, x) { return a + x; }, 0);
+}
 
 function savePersonil_(b) {
   const s = findSentra_(b.id_sentra);
-  const v = b.personil || {};
-  const vals = PERS_KEYS.map(function (k) {
-    const n = Number(v[k]);
-    if (v[k] !== undefined && v[k] !== '' && (!isFinite(n) || n < 0)) throw new Error('Nilai ' + k + ' tidak valid');
-    return Math.max(0, Math.floor(n || 0));
-  });
-  const total = vals.reduce(function (a, c) { return a + c; }, 0);
-  if (!total) throw new Error('Isi minimal satu posisi dengan jumlah > 0 (gunakan Hapus untuk mengosongkan)');
-  replaceRows_('Personil', s.id, [[s.id, s.nama_sentra].concat(vals).concat([total])]);
+  const total = writePersonilRow_(s.id, s.nama_sentra, b.personil || {});
   return { id_sentra: s.id, total_pegawai: total };
 }
 
 function deletePersonil_(b) {
   const s = findSentra_(b.id_sentra);
-  const exists = readSheet_('Personil').some(function (r) { return String(r.id_sentra).trim().toUpperCase() === String(s.id).trim().toUpperCase(); });
-  if (!exists) throw new Error('Data personil ' + s.nama_sentra + ' tidak ditemukan');
-  replaceRows_('Personil', s.id, []);
+  const sh = sheet_('Personil'), row = findPersonilRow_(sh, s.id, s.nama_sentra);
+  if (row < 0) throw new Error('Data personil ' + s.nama_sentra + ' tidak ditemukan');
+  sh.getRange(row, PERS_FIRST + 1, 1, PERS_LAST - PERS_FIRST + 1).clearContent();   // kosongkan D..O, Pimpinan tetap
   return { id_sentra: s.id, deleted: true };
 }
 
-/* ---------------- CRUD INFRASTRUKTUR (menu Edit > Edit Infrastruktur) ----------------
-   infra_save   : { id_sentra, infra:{mesin_hitung, mesin_sortir, mobil_cr_flm} } -> menimpa baris infrastruktur sentra tsb.
-   infra_delete : { id_sentra } -> menghapus baris infrastruktur sentra tsb. */
-const INFRA_KEYS = ['mesin_hitung', 'mesin_sortir', 'mobil_cr_flm'];
+/** Diagnosa personil: jalankan dari editor lalu lihat View > Logs. */
+function cekPersonil() {
+  const r = readPersonil_();
+  Logger.log('Kolom posisi (D..O): ' + r.cols.map(function (c) { return colLetter_(c.c) + '=' + c.l; }).join(', '));
+  var tot = 0;
+  r.rows.forEach(function (o) { tot += o.total_pegawai; Logger.log(o.nama_sentra + ' : ' + o.total_pegawai + ' pegawai'); });
+  Logger.log('TOTAL pegawai semua baris: ' + tot);
+}
 
+/* ---------------- INFRASTRUKTUR (sheet "Infrastruktur") ----------------
+   Header (urutan kolom bebas, dicari lewat NAMA header, huruf besar/kecil & "-" / "_" diabaikan):
+     id_sentra | nama_sentra | mobil_cr_flm | mobil-cit | mesin_hitung | mesin_sortir
+   - Baris dicocokkan ke sheet Sentra lewat NAMA lebih dulu (penomoran ID antar sheet bisa berbeda),
+     sama seperti sheet Kelolaan & Personil.
+   - Kolom yang belum ada di header akan ditambahkan otomatis di kolom paling kanan. */
+const INFRA_KEYS = ['mobil_cr_flm', 'mobil_cit', 'mesin_hitung', 'mesin_sortir'];
+const INFRA_ALIAS = {
+  mobil_cr_flm: ['mobil_cr_flm', 'mobil_crflm', 'mobil_cr', 'mobil_flm'],
+  mobil_cit:    ['mobil_cit', 'mobilcit', 'mobil_cit_'],
+  mesin_hitung: ['mesin_hitung', 'mesinhitung'],
+  mesin_sortir: ['mesin_sortir', 'mesinsortir']
+};
+function normHdr_(h) { return String(h == null ? '' : h).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
+
+// membaca sheet Infrastruktur -> { sh, cid, cnm, ck:{key:kolom}, map:{ID_SENTRA:{row, vals, exact}} }
+function infraIndex_() {
+  const sh = sheet_('Infrastruktur');
+  const last = sh.getLastRow(), lastC = Math.max(sh.getLastColumn(), 1);
+  const hdr = sh.getRange(1, 1, 1, lastC).getValues()[0].map(normHdr_);
+  const col = function (names) { for (var q = 0; q < names.length; q++) { const x = hdr.indexOf(names[q]); if (x >= 0) return x; } return -1; };
+  var cid = col(['id_sentra', 'id']), cnm = col(['nama_sentra', 'nama']);
+  if (cid < 0) cid = 0;
+  if (cnm < 0) cnm = 1;
+  const ck = {};
+  INFRA_KEYS.forEach(function (k) { ck[k] = col(INFRA_ALIAS[k]); });
+  const map = {};
+  if (last >= 2) {
+    const v = sh.getRange(2, 1, last - 1, lastC).getValues();
+    const sentra = readSheet_('Sentra'), byId = {}, byName = {};
+    sentra.forEach(function (s) { byId[String(s.id).trim().toUpperCase()] = s; byName[normName_(s.nama_sentra)] = s; });
+    v.forEach(function (r, i) {
+      const a = String(r[cid] == null ? '' : r[cid]).trim(), b = String(r[cnm] == null ? '' : r[cnm]).trim();
+      if (!a && !b) return;
+      if (SKIP_ROW_.test(b) || SKIP_ROW_.test(a)) return;
+      const s = matchSentra_(a, b, byId, byName);
+      if (!s) return;
+      const exact = !!normName_(b) && normName_(b) === normName_(s.nama_sentra);
+      const key = String(s.id).trim().toUpperCase();
+      if (map[key] && (map[key].exact || !exact)) return;   // kecocokan nama persis diutamakan; selain itu baris pertama
+      const vals = {};
+      INFRA_KEYS.forEach(function (k) { vals[k] = ck[k] >= 0 ? Math.max(0, toNum_(r[ck[k]])) : 0; });
+      map[key] = { row: i + 2, exact: exact, vals: vals, sentra: s };
+    });
+  }
+  return { sh: sh, cid: cid, cnm: cnm, ck: ck, map: map };
+}
+
+// satu objek per sentra: { id_sentra, nama_sentra, mobil_cr_flm, mobil_cit, mesin_hitung, mesin_sortir }
+function readInfra_() {
+  const ix = infraIndex_(), out = [];
+  Object.keys(ix.map).forEach(function (k) {
+    const m = ix.map[k];
+    const o = { id_sentra: m.sentra.id, nama_sentra: m.sentra.nama_sentra };
+    INFRA_KEYS.forEach(function (x) { o[x] = m.vals[x]; });
+    out.push(o);
+  });
+  return out;
+}
+
+// tulis ke kolom sesuai NAMA header; baris baru bila sentra belum ada
+function writeInfra_(s, vals) {
+  const ix = infraIndex_(), sh = ix.sh;
+  var lastC = Math.max(sh.getLastColumn(), 2);
+  INFRA_KEYS.forEach(function (k) {
+    if (ix.ck[k] < 0) { lastC++; sh.getRange(1, lastC).setValue(k); ix.ck[k] = lastC - 1; }
+  });
+  const hit = ix.map[String(s.id).trim().toUpperCase()];
+  const row = hit ? hit.row : Math.max(sh.getLastRow(), 1) + 1;
+  if (!hit) { sh.getRange(row, ix.cid + 1).setValue(s.id); sh.getRange(row, ix.cnm + 1).setValue(s.nama_sentra); }
+  INFRA_KEYS.forEach(function (k) {
+    const n = Number((vals || {})[k]);
+    if ((vals || {})[k] !== undefined && (vals || {})[k] !== '' && (!isFinite(n) || n < 0)) throw new Error('Nilai ' + k + ' tidak valid');
+    sh.getRange(row, ix.ck[k] + 1).setValue(Math.max(0, Math.floor(n || 0)));
+  });
+}
+
+/* infra_save   : { id_sentra, infra:{mobil_cr_flm, mobil_cit, mesin_hitung, mesin_sortir} } -> menimpa nilai sentra tsb.
+   infra_delete : { id_sentra } -> mengosongkan nilai infrastruktur sentra tsb (baris & ID tetap ada). */
 function saveInfrastruktur_(b) {
   const s = findSentra_(b.id_sentra);
   const v = b.infra || {};
-  const vals = INFRA_KEYS.map(function (k) {
+  const vals = {};
+  INFRA_KEYS.forEach(function (k) {
     const n = Number(v[k]);
     if (v[k] !== undefined && v[k] !== '' && (!isFinite(n) || n < 0)) throw new Error('Nilai ' + k + ' tidak valid');
-    return Math.max(0, Math.floor(n || 0));
+    vals[k] = Math.max(0, Math.floor(n || 0));
   });
-  if (!vals.some(function (x) { return x > 0; })) throw new Error('Isi minimal satu unit dengan jumlah > 0 (gunakan Hapus untuk mengosongkan)');
-  replaceRows_('Infrastruktur', s.id, [[s.id, s.nama_sentra].concat(vals)]);
-  return { id_sentra: s.id, mesin_hitung: vals[0], mesin_sortir: vals[1], mobil_cr_flm: vals[2] };
+  if (!INFRA_KEYS.some(function (k) { return vals[k] > 0; })) throw new Error('Isi minimal satu unit dengan jumlah > 0 (gunakan Hapus untuk mengosongkan)');
+  writeInfra_(s, vals);
+  return Object.assign({ id_sentra: s.id }, vals);
 }
 
 function deleteInfrastruktur_(b) {
   const s = findSentra_(b.id_sentra);
-  const exists = readSheet_('Infrastruktur').some(function (r) { return String(r.id_sentra).trim().toUpperCase() === String(s.id).trim().toUpperCase(); });
-  if (!exists) throw new Error('Data infrastruktur ' + s.nama_sentra + ' tidak ditemukan');
-  replaceRows_('Infrastruktur', s.id, []);
+  const ix = infraIndex_(), hit = ix.map[String(s.id).trim().toUpperCase()];
+  if (!hit) throw new Error('Data infrastruktur ' + s.nama_sentra + ' tidak ditemukan');
+  INFRA_KEYS.forEach(function (k) { if (ix.ck[k] >= 0) ix.sh.getRange(hit.row, ix.ck[k] + 1).clearContent(); });
   return { id_sentra: s.id, deleted: true };
+}
+
+/** Diagnosa infrastruktur: jalankan dari editor lalu lihat View > Logs. */
+function cekInfra() {
+  const ix = infraIndex_();
+  Logger.log('Kolom: ' + JSON.stringify(ix.ck) + ' | id=' + ix.cid + ' nama=' + ix.cnm);
+  readInfra_().forEach(function (o) { Logger.log(o.nama_sentra + ' : CR FLM ' + o.mobil_cr_flm + ', CIT ' + o.mobil_cit + ', hitung ' + o.mesin_hitung + ', sortir ' + o.mesin_sortir); });
 }
 
 /* ---------------- PROFIL COU (menu Profil COU > Tampilkan Profil) ----------------
@@ -486,7 +694,11 @@ function readPjpur_() {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
-function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+// Spreadsheet DATA (sheet Sentra, Kelolaan, Personil, Infrastruktur, ProfilCOU, pjpur) = OPERASIONAL-HUB 2026.
+// Dibuka lewat ID agar selalu membaca spreadsheet yang benar, di mana pun script ini ditempel.
+const DATA_SS_ID = '1NnCNC1nbjJ0b6-JsnCs2cWAUHW3v43oNViTJRg9PfCg';
+let SS_CACHE_ = null;
+function ss_() { return SS_CACHE_ || (SS_CACHE_ = SpreadsheetApp.openById(DATA_SS_ID)); }
 
 function sheet_(name) {
   let sh = ss_().getSheetByName(name);
@@ -507,10 +719,15 @@ function readSheet_(name) {
   const sh = sheet_(name);
   const v = sh.getDataRange().getValues();
   if (v.length < 2) return [];
-  const h = v[0];
+  const h = v[0].map(function (k) { return String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); });
   return v.slice(1)
     .filter(function (r) { return r.some(function (c) { return c !== ''; }); })
-    .map(function (r) { const o = {}; h.forEach(function (k, i) { o[k] = r[i]; }); return o; });
+    .map(function (r) {
+      const o = {}; h.forEach(function (k, i) { if (k) o[k] = r[i]; });
+      if (o.id === undefined && o.id_sentra !== undefined) o.id = o.id_sentra;
+      if (o.id_sentra === undefined && o.id !== undefined) o.id_sentra = o.id;
+      return o;
+    });
 }
 
 // hapus baris milik id lalu tulis ulang (kolom pertama = id sentra)
@@ -523,6 +740,34 @@ function replaceRows_(name, id, newRows) {
   }
   const all = keep.concat(newRows);
   if (all.length) sh.getRange(2, 1, all.length, width).setValues(all);
+}
+
+
+/* ---------------- DIAGNOSA ----------------
+   Jalankan `cekKelolaan` dari editor (Run) lalu buka View > Logs.
+   Menampilkan: jumlah bank (header), total kelolaan, total per sentra, dan baris Kelolaan yang tidak ketemu di sheet Sentra. */
+function cekKelolaan() {
+  const kf = readKelolaanFull_(), rows = kf.rows;
+  Logger.log('Spreadsheet dibaca: ' + ss_().getName());
+  const banks = readBankHeaders_();
+  const per = {}; let total = 0;
+  rows.forEach(function (r) {
+    const k = r.nama_sentra; per[k] = per[k] || { jml: 0, bank: 0 };
+    per[k].jml += Number(r.jumlah_kelolaan) || 0; per[k].bank++; total += Number(r.jumlah_kelolaan) || 0;
+  });
+  Logger.log('TOTAL user/bank (header): ' + banks.length);
+  Logger.log('TOTAL kelolaan terbaca : ' + total + '  (dari ' + Object.keys(per).length + ' sentra)');
+  Object.keys(per).forEach(function (k) { Logger.log(k + ' : ' + per[k].jml + ' kelolaan, ' + per[k].bank + ' bank'); });
+
+  const sh = sheet_('Kelolaan'), v = sh.getDataRange().getValues();
+  const sentra = readSheet_('Sentra'), byId = {}, byName = {};
+  sentra.forEach(function (s) { byId[String(s.id).trim().toUpperCase()] = s; byName[normName_(s.nama_sentra)] = s; });
+  const miss = [];
+  v.slice(1).forEach(function (r) {
+    const a = String(r[0] == null ? '' : r[0]).trim(), b = String(r[1] == null ? '' : r[1]).trim();
+    if ((a || b) && !matchSentra_(a, b, byId, byName)) miss.push(a + ' ' + b);
+  });
+  Logger.log('Baris Kelolaan TANPA pasangan di sheet Sentra (' + miss.length + '): ' + miss.join(' | '));
 }
 
 /* ---------------- DATA DUMMY ---------------- */
@@ -558,7 +803,7 @@ function seedDummy() {
     s.banks.forEach(function (b) { K.push([id, s.nama, b[0], b[1], b[2]]); });
     const tot = s.personil.reduce(function (a, c) { return a + c; }, 0);
     P.push([id, s.nama].concat(s.personil).concat([tot]));
-    I.push([id, s.nama, s.infra[0], s.infra[1], s.infra[2]]);
+    I.push([id, s.nama, s.infra[2], 0, s.infra[0], s.infra[1]]);
   });
   [['Sentra', S], ['Kelolaan', K], ['Personil', P], ['Infrastruktur', I]].forEach(function (x) {
     sheet_(x[0]).getRange(2, 1, x[1].length, SHEETS[x[0]].length).setValues(x[1]);

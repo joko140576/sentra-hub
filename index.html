@@ -116,14 +116,16 @@
 
     <div class="grid g4 reveal" id="kpis">
       <div class="card kpi dark big">
-        <div class="kpi-top"><div class="k-label">Total Kelolaan Seluruh Indonesia</div><span class="ico"><svg class="ic"><use href="#i-cash"/></svg></span></div>
+        <div class="kpi-top"><div class="k-label">Total Kelolaan COU &amp; Remote</div><span class="ico"><svg class="ic"><use href="#i-cash"/></svg></span></div>
         <div class="k-value" id="kKel">–</div>
         <div class="k-sub" id="kKelSub"></div>
+        <div class="kantor-split" id="kKelSplit"></div>
       </div>
       <div class="card kpi blue big">
-        <div class="kpi-top"><div class="k-label">Total User / Bank Seluruh Indonesia</div><span class="ico"><svg class="ic"><use href="#i-bank"/></svg></span></div>
+        <div class="kpi-top"><div class="k-label">Total User / Bank COU &amp; Remote</div><span class="ico"><svg class="ic"><use href="#i-bank"/></svg></span></div>
         <div class="k-value" id="kBank">–</div>
         <div class="k-sub" id="kBankSub"></div>
+        <div class="kantor-split" id="kBankSplit"></div>
       </div>
       <div class="card kpi">
         <div class="kpi-top"><div class="k-label">Jumlah Sentra / COU</div><span class="ico teal"><svg class="ic"><use href="#i-building"/></svg></span></div>
@@ -146,9 +148,14 @@
         <div class="k-value" id="kMs">–</div>
         <div class="k-sub">unit di seluruh sentra</div>
       </div>
-      <div class="card kpi wide">
+      <div class="card kpi">
         <div class="kpi-top"><div class="k-label">Mobil CR FLM</div><span class="ico blue"><svg class="ic"><use href="#i-truck"/></svg></span></div>
         <div class="k-value" id="kMb">–</div>
+        <div class="k-sub">armada di seluruh sentra</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-top"><div class="k-label">Mobil CIT</div><span class="ico violet"><svg class="ic"><use href="#i-truck"/></svg></span></div>
+        <div class="k-value" id="kMc">–</div>
         <div class="k-sub">armada di seluruh sentra</div>
       </div>
     </div>
@@ -254,9 +261,10 @@
           </div>
           <div class="sc-title">${icon("building")} Infrastruktur</div>
           <div class="infra"><div class="infra-row">
+            <div>${icon("truck")}<b>${fmtNum(s.mobil)}</b><span>Mobil CR FLM</span></div>
+            <div>${icon("truck")}<b>${fmtNum(s.mobilCit)}</b><span>Mobil CIT</span></div>
             <div>${icon("calc")}<b>${fmtNum(s.mesinHitung)}</b><span>Mesin Hitung</span></div>
             <div>${icon("layers")}<b>${fmtNum(s.mesinSortir)}</b><span>Mesin Sortir</span></div>
-            <div>${icon("truck")}<b>${fmtNum(s.mobil)}</b><span>Mobil CR FLM</span></div>
           </div></div>
         </div>
       </div>
@@ -272,14 +280,42 @@
     im.parentElement.innerHTML = `<div class="scard-none">${icon("building")}<span>Foto tidak dapat dimuat<br><small>Pastikan file Drive dibagikan "Anyone with the link"</small></span></div>`;
   }, true);
 
+  // kartu ringkas untuk kantor Remote: tanpa foto, hanya informasi
+  function remoteCard(s) {
+    const alamat = s.alamat ? `<div class="rcard-addr">${icon("pin")}<span>${esc(s.alamat).replace(/\n/g, "<br>")}</span></div>` : "";
+    const rs = rasioInfo(s.kelolaan, s.pegawai);
+    return `<article class="rcard">
+      <div class="rcard-head"><h4>${esc(s.nama)}</h4>
+        <div class="badges"><span class="chip gold">${esc(s.divisi)}</span><span class="chip blue">Region ${s.region}</span></div></div>
+      ${alamat}
+      <dl class="rcard-list">
+        <div><dt>${icon("bank")} User / Bank</dt><dd>${fmtNum(s.banks)}</dd></div>
+        <div><dt>${icon("cash")} Kelolaan</dt><dd>${fmtNum(s.kelolaan)}</dd></div>
+        <div><dt>${icon("users")} Pegawai</dt><dd>${fmtNum(s.pegawai)}</dd></div>
+        <div><dt>${icon("scale")} Rasio</dt><dd>${fmtRasio(s.kelolaan, s.pegawai)}</dd></div>
+      </dl>
+      <div class="rcard-infra">
+        <span title="Mesin Hitung">${icon("calc")}<b>${fmtNum(s.mesinHitung)}</b> MH</span>
+        <span title="Mesin Sortir">${icon("layers")}<b>${fmtNum(s.mesinSortir)}</b> MS</span>
+        <span title="Mobil CR FLM">${icon("truck")}<b>${fmtNum(s.mobil)}</b> CR FLM</span>
+        <span title="Mobil CIT">${icon("truck")}<b>${fmtNum(s.mobilCit)}</b> CIT</span>
+      </div>
+      <div class="rcard-banks">${s.bankList.length ? s.bankList.map((b) => `<span class="chip">${esc(b)}</span>`).join("") : '<span class="m-sub">Belum ada data bank</span>'}</div>
+    </article>`;
+  }
+
   function showPanel(cityName) {
     const list = agg.sentras.filter((s) => { const c = findCity(s.kota, s.nama); return c && c.name === cityName; });
     const sumK = list.reduce((a, s) => a + s.kelolaan, 0), sumP = list.reduce((a, s) => a + s.pegawai, 0);
     const banks = new Set(); list.forEach((s) => s.bankList.forEach((b) => banks.add(b.toLowerCase())));
+    // COU (atau kantor yang belum diisi) = kartu dengan foto; Remote = kolom ringkas tanpa foto
+    const cou = list.filter((s) => s.kantor !== "remote"), rem = list.filter((s) => s.kantor === "remote");
+    const countTxt = rem.length ? `${cou.length} COU · ${rem.length} Remote` : `${list.length} sentra`;
     $("#panel").innerHTML = `
-      <div class="city-head"><h3>${icon("pin")} ${esc(cityName)}</h3><span class="chip teal">${list.length} sentra</span></div>
+      <div class="city-head"><h3>${icon("pin")} ${esc(cityName)}</h3><span class="chip teal">${countTxt}</span></div>
       ${list.length > 1 ? `<div class="city-sum"><div><b>${fmtNum(sumK)}</b>kelolaan kota</div><div><b>${banks.size}</b>user / bank</div><div><b>${fmtNum(sumP)}</b>pegawai</div></div>` : ""}
-      <div class="scard-grid">${list.map(sentraCard).join("")}</div>`;
+      ${cou.length ? `<div class="scard-grid">${cou.map(sentraCard).join("")}</div>` : ""}
+      ${rem.length ? `<div class="remote-sec"><div class="remote-title">${icon("building")} Kantor Remote <span class="chip">${rem.length}</span></div><div class="remote-grid">${rem.map(remoteCard).join("")}</div></div>` : ""}`;
   }
 
   function selectCity(name) {
@@ -340,11 +376,15 @@
     countUp($("#kMh"), t.mesinHitung, fmtNum);
     countUp($("#kMs"), t.mesinSortir, fmtNum);
     countUp($("#kMb"), t.mobil, fmtNum);
+    countUp($("#kMc"), t.mobilCit, fmtNum);
     countUp($("#hSentra"), t.sentra, fmtNum);
     countUp($("#hBank"), t.banks, fmtNum);
     countUp($("#hKel"), t.kelolaan, (v) => fmtNum(v));
-    $("#kKelSub").textContent = t.sentra ? `Rata-rata ${fmtNum(t.kelolaan / t.sentra)} per sentra` : "";
-    $("#kBankSub").textContent = `bank unik terdaftar di sheet Kelolaan`;
+    const pill = (cls, n, lbl) => `<span class="kantor-pill ${cls}"><b>${fmtNum(n)}</b> ${lbl}</span>`;
+    $("#kKelSub").textContent = t.sentraHitung ? `Rata-rata ${fmtNum(t.kelolaan / t.sentraHitung)} per sentra (${fmtNum(t.sentraHitung)} sentra dihitung)` : "";
+    $("#kKelSplit").innerHTML = pill("cou", t.kelolaanCou, "COU") + pill("remote", t.kelolaanRemote, "Remote");
+    $("#kBankSub").textContent = `bank unik dengan kelolaan > 0 pada COU & Remote`;
+    $("#kBankSplit").innerHTML = pill("cou", t.banksCou, "COU") + pill("remote", t.banksRemote, "Remote");
     $("#kSentraSub").textContent = "tersebar di 10 region";
     $("#kSentraSplit").innerHTML =
       `<span class="kantor-pill cou"><b>${fmtNum(t.sentraCou)}</b> COU</span>` +

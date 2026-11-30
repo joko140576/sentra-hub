@@ -9,7 +9,7 @@
   "use strict";
 
   const CONFIG = {
-    GAS_URL: "https://script.google.com/macros/s/AKfycbw-lPO6xGVnGuMIOjEy6mVXR9M7-1LvBKqi4Xd84nbe5OssDSoXEBb0XnYgYFA2DtsRkg/exec"
+    GAS_URL: "https://script.google.com/macros/s/AKfycbzG-9zySKvvpGv7Sg-1bmfMULOm32KeL0kdc_KSHnYipmW9Cb3EdVZr-K5hvqubWW8W/exec"
   };
 
   // ---------- sesi login ----------
@@ -236,20 +236,28 @@
     const n = Number(t); return isFinite(n) ? n : 0;
   };
   const normKey = (k) => String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-  const normRows = (arr) => (arr || []).map((r) => { const o = {}; Object.keys(r).forEach((k) => (o[normKey(k)] = r[k])); if (o.id_sentra === undefined && o.id !== undefined) o.id_sentra = o.id; return o; });
+  const normRows = (arr) => (arr || []).map((r) => { const o = {}; Object.keys(r).forEach((k) => (o[normKey(k)] = r[k])); if (o.id_sentra === undefined && o.id !== undefined) o.id_sentra = o.id; if (o.id === undefined && o.id_sentra !== undefined) o.id = o.id_sentra; return o; });
   const sid = (v) => String(v == null ? "" : v).trim().toUpperCase();
   const nkey = (v) => String(v == null ? "" : v).trim().toLowerCase().replace(/\s+/g, " ");
   const cityKey = (v) => nkey(v).replace(/^(cou|sentra)\s+/, "").replace(/[^a-z0-9 ]/g, "").replace(/\s+\d+$/, "");
   const ALIAS = { makasar: "makassar", "tj pinang": "tanjung pinang", "tanjungpinang": "tanjung pinang", "jakarta pusat": "jakarta", "jakarta selatan": "jakarta", "jakarta barat": "jakarta", "jakarta timur": "jakarta", "jakarta utara": "jakarta", "kota bandung": "bandung", "kota surabaya": "surabaya", "yogya": "yogyakarta", "jogja": "yogyakarta", "solo": "solo", "surakarta": "solo", "bandar lampung": "bandar lampung", "lampung": "bandar lampung" };
   // cari kota dari kolom "kota", jika gagal coba dari nama sentra
+  // urutan: (1) nama persis termasuk angka ("Surabaya 1" != "Surabaya 2"), (2) tanpa spasi ("Bukit Tinggi" = "Bukittinggi",
+  // "Pare Pare" = "ParePare"), (3) tanpa angka belakang ("Surabaya 1" -> "Surabaya"), (4) pencocokan sebagian
+  const flat = (v) => cityKeyN(v).replace(/ /g, "");
+  function cityKeyN(v) { return nkey(v).replace(/^(cou|sentra)\s+/, "").replace(/[^a-z0-9 ]/g, "").trim(); }
   function findCity(kota, nama) {
     const cands = [kota, nama];
     for (const raw of cands) {
-      let k = cityKey(raw); if (!k) continue;
-      k = ALIAS[k] || k;
-      let c = CITIES.find((x) => cityKey(x.name) === k);
+      const full = cityKeyN(raw); if (!full) continue;
+      let c = CITIES.find((x) => cityKeyN(x.name) === full);                       // (1)
       if (c) return c;
-      c = CITIES.find((x) => { const n = cityKey(x.name); return n.length > 3 && (k.includes(n) || n.includes(k)); });
+      c = CITIES.find((x) => flat(x.name) === flat(raw));                            // (2)
+      if (c) return c;
+      let k = cityKey(raw); k = ALIAS[k] || k;
+      c = CITIES.find((x) => cityKey(x.name) === k);                                 // (3)
+      if (c) return c;
+      c = CITIES.find((x) => { const n = cityKey(x.name); return n.length > 3 && (k.includes(n) || n.includes(k)); });  // (4)
       if (c) return c;
     }
     return null;
@@ -274,7 +282,7 @@
       s.banks.forEach((b) => raw.kelolaan.push({ id_sentra: id, nama_sentra: s.nama, nama_bank: b[0], bisnis: b[1], jumlah_kelolaan: b[2] }));
       const p = s.personil;
       raw.personil.push({ id_sentra: id, nama_sentra: s.nama, kasir: p[0], custody_restock: p[1], custody_flm: p[2], custody_driver: p[3], admin: p[4], manager: p[5], asmen: p[6] });
-      raw.infrastruktur.push({ id_sentra: id, nama_sentra: s.nama, mesin_hitung: s.infra[0], mesin_sortir: s.infra[1], mobil_cr_flm: s.infra[2] });
+      raw.infrastruktur.push({ id_sentra: id, nama_sentra: s.nama, mobil_cr_flm: s.infra[2], mobil_cit: 0, mesin_hitung: s.infra[0], mesin_sortir: s.infra[1] });
     });
     return raw;
   }
@@ -312,6 +320,7 @@
     if (!res.ok) throw new Error("HTTP " + res.status);
     const j = await res.json(); authCheck(j);
     if (!j.ok) throw new Error(j.error || "Gagal memuat data");
+    try { console.info("[Sentra Hub] sumber data:", j.meta); } catch (_) {}
     return { raw: j, demo: false };
   }
 
@@ -381,7 +390,7 @@
       if (!s) throw new Error("Sentra tidak ditemukan");
       raw.personil = (raw.personil || []).filter((r) => sid(r.id_sentra) !== sid(idSentra));
       const row = { id_sentra: s.id, nama_sentra: s.nama_sentra };
-      let tot = 0; PERS_KEYS.forEach((k) => { row[k] = Number(personil[k]) || 0; tot += row[k]; });
+      let tot = 0; Object.keys(personil).forEach((k) => { row[k] = Number(personil[k]) || 0; tot += row[k]; });
       row.total_pegawai = tot;
       raw.personil.push(row);
       demoSave(raw);
@@ -400,7 +409,7 @@
   }
 
   // ---------- CRUD Infrastruktur (menu Edit > Edit Infrastruktur) ----------
-  const INFRA_KEYS = ["mesin_hitung", "mesin_sortir", "mobil_cr_flm"];
+  const INFRA_KEYS = ["mobil_cr_flm", "mobil_cit", "mesin_hitung", "mesin_sortir"];
   async function saveInfrastruktur(idSentra, infra) {
     if (!CONFIG.GAS_URL) {
       const raw = demoLoad(), s = raw.sentra.find((x) => sid(x.id) === sid(idSentra));
@@ -491,43 +500,60 @@
         byBisnis[r.bisnis] = (byBisnis[r.bisnis] || 0) + num(r.jumlah_kelolaan);
       });
       relasi += bankSet.size;
-      const pers = {
-        kasir: num(p.driver !== undefined && p.driver !== "" ? p.driver : p.kasir), custody_restock: num(p.custody_restock), custody_flm: num(p.custody_flm),
-        custody_driver: num(p.custody_driver), admin: num(p.admin), manager: num(p.manager), asmen: num(p.asmen)
-      };
-      let pegawai = Object.values(pers).reduce((a, b) => a + b, 0);
-      if (!pegawai) pegawai = num(p.total_pegawai);
+      // Pegawai = jumlah kolom D..O sheet Personil (dihitung backend sebagai posisi[] / total_pegawai)
+      let pers = {}, pegawai = 0;
+      if (Array.isArray(p.posisi)) {
+        p.posisi.forEach((x) => { pers[x.k] = num(x.v); });
+        pegawai = Object.values(pers).reduce((a, b) => a + b, 0);
+        if (!pegawai) pegawai = num(p.total_pegawai);
+      } else {   // format lama / mode demo
+        pers = {
+          kasir: num(p.driver !== undefined && p.driver !== "" ? p.driver : p.kasir), custody_restock: num(p.custody_restock), custody_flm: num(p.custody_flm),
+          custody_driver: num(p.custody_driver), admin: num(p.admin), manager: num(p.manager), asmen: num(p.asmen)
+        };
+        pegawai = Object.values(pers).reduce((a, b) => a + b, 0);
+        if (!pegawai) pegawai = num(p.total_pegawai);
+      }
       // kolom header "kantor" di sheet Sentra: COU atau remote (toleran: kantor / tipe_kantor / jenis_kantor)
       const kantorRaw = String(s.kantor != null ? s.kantor : (s.tipe_kantor != null ? s.tipe_kantor : (s.jenis_kantor != null ? s.jenis_kantor : ""))).trim().toLowerCase();
-      const kantor = kantorRaw === "cou" ? "cou" : (kantorRaw === "remote" ? "remote" : "");
+      const kantor = /remote/.test(kantorRaw) ? "remote" : (/\bcou\b/.test(kantorRaw) ? "cou" : "");
       return {
-        id: s.id, nama: s.nama_sentra, kantor, divisi: String(s.divisi || "").trim().replace(/^opr\s*(\d)/i, "Opr $1"), region: parseInt(String(s.region == null ? "" : s.region).replace(/\D/g, ""), 10) || 0, kota: s.kota || "",
+        id: s.id, nama: s.nama_sentra, kantor, divisi: String(s.divisi || "").trim().replace(/^opr\W*(\d)/i, "Opr $1"), region: parseInt(String(s.region == null ? "" : s.region).replace(/\D/g, ""), 10) || 0, kota: s.kota || "",
         banks: bankSet.size, bankList: [...bankSet.values()], kelolaan, byBisnis, pers, pegawai,
         rasio: pegawai ? kelolaan / pegawai : 0,
-        mesinHitung: num(i.mesin_hitung), mesinSortir: num(i.mesin_sortir), mobil: num(i.mobil_cr_flm),
+        mesinHitung: num(i.mesin_hitung), mesinSortir: num(i.mesin_sortir), mobil: num(i.mobil_cr_flm), mobilCit: num(i.mobil_cit),
         alamat: (prof[sid(s.id)] || {}).alamat || "", fotoSrcs: profilImgSources(prof[sid(s.id)])
       };
     });
 
-    const sum = (f) => sentras.reduce((a, s) => a + f(s), 0);
+    // ---- TOTAL hanya untuk sentra ber-kantor COU atau Remote (kolom "kantor" di sheet Sentra).
+    // Sentra yang kolom kantornya kosong tidak ikut dihitung. Jika SEMUA kantor kosong, semua sentra dihitung.
+    let counted = sentras.filter((s) => s.kantor === "cou" || s.kantor === "remote");
+    if (!counted.length) counted = sentras;
+    const couList = counted.filter((s) => s.kantor === "cou"), remList = counted.filter((s) => s.kantor === "remote");
+    const sumOf = (list, f) => list.reduce((x, s) => x + f(s), 0);
+    const sum = (f) => sumOf(counted, f);
+    // user / bank = bank UNIK yang jumlah kelolaannya > 0 (nilai 0 diabaikan) pada sentra yang dihitung
+    const bkey = (b) => String(b).toLowerCase().replace(/\s+/g, "");
+    const uniqBanks = (list) => { const m = new Set(); list.forEach((s) => s.bankList.forEach((b) => m.add(bkey(b)))); return m.size; };
+
     const byDivisi = { "Opr 1": 0, "Opr 2": 0 };
     const byRegion = {}; for (let r = 1; r <= 10; r++) byRegion[r] = 0;
-    sentras.forEach((s) => {
+    counted.forEach((s) => {
       byDivisi[s.divisi] = (byDivisi[s.divisi] || 0) + s.kelolaan;
       if (s.region) byRegion[s.region] = (byRegion[s.region] || 0) + s.kelolaan;
     });
-    // total bank = daftar header kolom sheet Kelolaan (dari backend); fallback: bank yang punya nilai
-    const hdr = new Set((raw0.banks || []).map((b) => nkey(b)).filter(Boolean));
-    const totalBanks = hdr.size || allBanks.size;
     const totals = {
-      banks: totalBanks, relasi, sentra: sentras.length,
+      banks: uniqBanks(counted), banksCou: uniqBanks(couList), banksRemote: uniqBanks(remList),
+      relasi: sum((s) => s.banks), sentra: sentras.length, sentraHitung: counted.length,
       sentraCou: sentras.filter((s) => s.kantor === "cou").length,
       sentraRemote: sentras.filter((s) => s.kantor === "remote").length,
       sentraLain: sentras.filter((s) => !s.kantor).length,
-      kelolaan: sum((s) => s.kelolaan), pegawai: sum((s) => s.pegawai),
-      mesinHitung: sum((s) => s.mesinHitung), mesinSortir: sum((s) => s.mesinSortir), mobil: sum((s) => s.mobil)
+      kelolaan: sum((s) => s.kelolaan), kelolaanCou: sumOf(couList, (s) => s.kelolaan), kelolaanRemote: sumOf(remList, (s) => s.kelolaan),
+      pegawai: sum((s) => s.pegawai),
+      mesinHitung: sum((s) => s.mesinHitung), mesinSortir: sum((s) => s.mesinSortir), mobil: sum((s) => s.mobil), mobilCit: sum((s) => s.mobilCit)
     };
-    const byCou = [...sentras].sort((a, b) => b.kelolaan - a.kelolaan);
+    const byCou = [...counted].sort((a, b) => b.kelolaan - a.kelolaan);
     return { sentras, totals, byDivisi, byRegion, byCou };
   }
 
