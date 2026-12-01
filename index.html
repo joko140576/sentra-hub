@@ -33,6 +33,18 @@
 @keyframes ldspin{to{transform:rotate(360deg)}}
 @keyframes lddots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 @media (prefers-reduced-motion:reduce){.ld-ring i,.ld-dots::after{animation-duration:3s}}
+/* ---------- lightbox foto ---------- */
+.scard-img{cursor:zoom-in;transition:transform .2s ease,filter .2s ease}
+.scard-img:hover{filter:brightness(1.05)}
+#lightbox{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:rgba(8,14,34,.88);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:opacity .25s ease,visibility .25s ease;cursor:zoom-out}
+#lightbox.show{opacity:1;visibility:visible}
+#lbImg{max-width:min(94vw,1400px);max-height:80vh;object-fit:contain;border-radius:14px;box-shadow:0 30px 80px rgba(0,0,0,.5);background:#fff;cursor:default;transform:scale(.96);transition:transform .25s ease}
+#lightbox.show #lbImg{transform:scale(1)}
+.lb-bar{display:flex;align-items:center;gap:14px;color:#fff;font-size:14px;font-weight:600;flex-wrap:wrap;justify-content:center}
+.lb-bar a{color:#ffe3a1;text-decoration:none;font-weight:700;border:1px solid rgba(255,227,161,.5);padding:6px 14px;border-radius:999px}
+.lb-bar a:hover{background:rgba(255,227,161,.15)}
+#lbClose{position:absolute;top:18px;right:20px;width:42px;height:42px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+#lbClose:hover{background:rgba(255,255,255,.28)}
 </style>
 <style id="auth-hide">html{visibility:hidden}</style>
 </head>
@@ -43,6 +55,15 @@
     <div class="ld-ring"><i></i><i></i><i></i><b><svg class="ic"><use href="#i-bank"/></svg></b></div>
     <div class="ld-t">Memuat data<span class="ld-dots"></span></div>
     <div class="ld-s">Mengambil data terbaru dari Google Sheets</div>
+  </div>
+</div>
+
+<div id="lightbox" role="dialog" aria-modal="true" aria-label="Foto kantor ukuran penuh">
+  <button type="button" id="lbClose" aria-label="Tutup">&times;</button>
+  <img id="lbImg" alt="">
+  <div class="lb-bar">
+    <span id="lbCap"></span>
+    <a id="lbOpen" href="#" target="_blank" rel="noopener noreferrer">Buka ukuran asli ↗</a>
   </div>
 </div>
 
@@ -109,7 +130,7 @@
       <div>
         <span class="eyebrow"><svg class="ic"><use href="#i-pin"/></svg> Peta Sebaran Sentra</span>
         <h2 class="title">Temukan sentra di setiap kota besar</h2>
-        <p class="lead-dark">Klik titik emas, lalu informasi sentra (foto, total user/bank, kelolaan, pegawai, rasio pegawai : kelolaan, serta mesin hitung, mesin sortir, dan mobil) muncul di bawah peta.</p>
+        <p class="lead-dark">Klik titik emas, lalu informasi sentra (foto, total user/bank, kelolaan, pegawai, rasio pegawai : kelolaan, serta mesin hitung, mesin sortir, dan mobil) muncul di bawah peta. Klik foto kantor untuk memperbesar.</p>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span class="chip" id="status"><span class="dot demo"></span> Memuat…</span>
@@ -261,7 +282,7 @@
   function sentraCard(s) {
     const srcs = s.fotoSrcs || [];
     const foto = srcs.length
-      ? `<img class="scard-img" src="${esc(srcs[0])}" data-srcs="${esc(JSON.stringify(srcs))}" data-i="0" alt="Foto ${esc(s.nama)}" loading="lazy" referrerpolicy="no-referrer">`
+      ? `<img class="scard-img" src="${esc(srcs[0])}" data-srcs="${esc(JSON.stringify(srcs))}" data-i="0" alt="Foto ${esc(s.nama)}" title="Klik untuk memperbesar" loading="lazy" referrerpolicy="no-referrer">`
       : `<div class="scard-none">${icon("building")}<span>Foto belum tersedia di sheet ProfilCOU</span></div>`;
     const alamat = s.alamat
       ? `<div class="scard-addr">${icon("pin")}<span>${esc(s.alamat).replace(/\n/g, "<br>")}</span></div>`
@@ -311,6 +332,40 @@
     if (n < list.length) { im.dataset.i = n; im.src = list[n]; return; }
     im.parentElement.innerHTML = `<div class="scard-none">${icon("building")}<span>Foto tidak dapat dimuat<br><small>Pastikan file Drive dibagikan "Anyone with the link"</small></span></div>`;
   }, true);
+
+  /* ---------- LIGHTBOX FOTO ---------- */
+  const lb = $("#lightbox"), lbImg = $("#lbImg"), lbCap = $("#lbCap"), lbOpen = $("#lbOpen");
+
+  // ubah URL thumbnail Drive/Google menjadi resolusi besar bila memungkinkan
+  function bigUrl(u) {
+    return u
+      .replace(/([?&]sz=)[^&]+/, "$1w2400")
+      .replace(/=w\d+(-h\d+)?(-[a-z0-9]+)*$/i, "=w2400");
+  }
+  function openLb(im) {
+    const small = im.currentSrc || im.src, big = bigUrl(small);
+    lbImg.src = small;                      // tampil langsung dulu
+    lbImg.alt = lbCap.textContent = im.alt || "Foto kantor";
+    lbOpen.href = big;
+    if (big !== small) {                    // lalu ganti ke versi resolusi tinggi jika berhasil dimuat
+      const t = new Image(); t.referrerPolicy = "no-referrer";
+      t.onload = () => { lbImg.src = big; };
+      t.src = big;
+    }
+    lb.classList.add("show");
+    document.body.style.overflow = "hidden";
+  }
+  function closeLb() {
+    lb.classList.remove("show");
+    document.body.style.overflow = "";
+  }
+  $("#panel").addEventListener("click", (e) => {
+    const im = e.target.closest && e.target.closest(".scard-img");
+    if (im) openLb(im);
+  });
+  lb.addEventListener("click", (e) => { if (e.target !== lbImg && e.target !== lbOpen) closeLb(); });
+  $("#lbClose").addEventListener("click", closeLb);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLb(); });
 
   // kartu ringkas untuk kantor Remote: tanpa foto, hanya informasi
   function remoteCard(s) {
