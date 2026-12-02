@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sentra Hub – Kalkulasi</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2316277a'/%3E%3Cstop offset='1' stop-color='%232748d8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='43' font-size='34' font-weight='800' text-anchor='middle' fill='%23ffe3a1' font-family='Arial'%3ES%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.kk-wrap{padding:26px 0 70px;display:flex;flex-direction:column;gap:20px}
+.pj-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.kk-pick{padding:20px 22px;display:grid;grid-template-columns:auto minmax(220px,420px) 1fr;gap:14px 18px;align-items:center}
+.kk-lbl{font:700 12px 'Plus Jakarta Sans',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+#cou{width:100%;padding:13px 14px;border-radius:14px;border:1px solid var(--line2);background:#fff;color:var(--ink);font:700 15px 'Plus Jakarta Sans',sans-serif;outline:none;transition:.2s}
+#cou:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(39,72,216,.13)}
+.kk-meta{display:flex;gap:8px;flex-wrap:wrap}
+.kk-empty{text-align:center;color:var(--muted)}
+.kk-empty b{display:block;color:var(--navy);font:700 17px 'Sora',sans-serif;margin-bottom:4px}
+#body{display:flex;flex-direction:column;gap:20px}
+#body[hidden],#empty[hidden]{display:none}
+
+.kk-sec{padding:24px}
+.kk-sec-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+.kk-sec-head>div:first-of-type{flex:1 1 260px;min-width:0}
+.kk-sec-head h3{font:700 19px 'Sora',sans-serif;color:var(--navy);letter-spacing:-.01em}
+.kk-sec-head p{color:var(--ink2);font-size:13.5px;margin-top:2px}
+.kk-btns{display:flex;gap:8px;flex-wrap:wrap}
+.kk-num{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font:700 15px 'Sora',sans-serif;color:#fff;background:linear-gradient(135deg,#16277a,var(--blue))}
+
+.kk-scroll{overflow-x:auto}
+.kk-table{width:100%;border-collapse:collapse;font-size:14px;min-width:520px}
+.kk-table.small{min-width:430px;font-size:13.5px}
+.kk-table th{text-align:left;padding:11px 12px;font:700 11px 'Plus Jakarta Sans',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-bottom:2px solid var(--line)}
+.kk-table td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.kk-table .r{text-align:right;font-variant-numeric:tabular-nums}
+.kk-table tbody td:first-child{font-weight:700;color:var(--navy)}
+.kk-table td small{display:block;font-weight:500;color:var(--muted);font-size:11.5px}
+.kk-table tfoot td{font-weight:800;color:var(--navy);border-bottom:none;padding-top:14px}
+.kk-table tr.noprice td:first-child::after{content:"belum ada harga";margin-left:8px;font:700 10.5px 'Plus Jakarta Sans',sans-serif;color:#8f650f;background:var(--gold-soft);border:1px solid #f0dcae;border-radius:99px;padding:2px 8px}
+.kk-in{width:100%;min-width:110px;max-width:190px;text-align:right;padding:9px 11px;border-radius:11px;border:1px solid var(--line2);background:#fff;color:var(--ink);font:700 14px 'Plus Jakarta Sans',sans-serif;font-variant-numeric:tabular-nums;outline:none;transition:.2s}
+.kk-in:hover{border-color:#b4c0e0}
+.kk-in:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(39,72,216,.13)}
+.kk-in::placeholder{color:#b3bcd2;font-weight:500}
+
+.kk-total{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;padding:16px 20px;border-radius:16px;background:var(--blue-soft);color:var(--blue);font-weight:700}
+.kk-total span{display:inline-flex;gap:8px;align-items:center}
+.kk-total b{font:700 clamp(20px,2.6vw,28px) 'Sora',sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}
+
+.kk-ops{align-items:stretch}
+.kk-box{border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0;background:#fbfcff}
+.kk-stat{display:flex;align-items:baseline;gap:8px}
+.kk-stat b{font:700 34px 'Sora',sans-serif;color:var(--navy);line-height:1}
+.kk-stat span{color:var(--muted);font-weight:600}
+.kk-chips{display:flex;gap:6px;flex-wrap:wrap}
+.kk-chips .chip{font-size:11.5px;padding:3px 10px}
+.kk-field{display:flex;flex-direction:column;gap:6px;font:700 12.5px 'Plus Jakarta Sans',sans-serif;color:var(--ink2)}
+.kk-field .kk-in{max-width:none}
+.kk-line{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:auto;padding-top:12px;border-top:1px dashed var(--line2);font-weight:700;color:var(--ink2)}
+.kk-line b{font:700 18px 'Sora',sans-serif;color:var(--navy);font-variant-numeric:tabular-nums}
+
+/* hasil: hijau jika +, merah jika -, abu-abu jika 0 */
+.kk-result{display:flex;align-items:center;gap:18px;flex-wrap:wrap;border-radius:var(--r);border:2px solid var(--line2);background:#fff;box-shadow:var(--sh);transition:background .25s,border-color .25s}
+.kk-res-main{flex:1 1 320px;min-width:0}
+.kk-res-title{font:700 12px 'Plus Jakarta Sans',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.kk-res-val{display:flex;align-items:center;gap:12px;margin:6px 0 2px}
+.kk-res-val b{font:700 clamp(28px,4.4vw,44px) 'Sora',sans-serif;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;word-break:break-word}
+.kk-arrow{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:20px;font-weight:800;color:#fff;background:var(--muted)}
+.kk-res-sub{font-weight:700;font-size:14px}
+.kk-res-eq{display:flex;gap:26px;margin:0}
+.kk-res-eq dt{font:700 11px 'Plus Jakarta Sans',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.kk-res-eq dd{font:700 17px 'Sora',sans-serif;color:var(--navy);margin:0;font-variant-numeric:tabular-nums}
+.kk-result.pos{background:#e9f8f1;border-color:var(--ok)}
+.kk-result.pos .kk-res-val b,.kk-result.pos .kk-res-sub{color:#0b7a52}
+.kk-result.pos .kk-arrow{background:var(--ok)}
+.kk-result.neg{background:#fdecef;border-color:var(--danger)}
+.kk-result.neg .kk-res-val b,.kk-result.neg .kk-res-sub{color:#c0233b}
+.kk-result.neg .kk-arrow{background:var(--danger)}
+.kk-result.zero .kk-res-val b{color:var(--navy)}
+
+@media(max-width:860px){.kk-pick{grid-template-columns:1fr}.g2.kk-ops{grid-template-columns:1fr}.kk-sec{padding:18px}}
+</style>
+<style id="auth-hide">html{visibility:hidden}</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="container nav-in">
+    <a class="brand" href="index.html#top">
+      <div class="brand-mark"><svg class="ic"><use href="#i-bank"/></svg></div>
+      <div class="t"><span class="t">SENTRA HUB</span><small>Cash Operations</small></div>
+    </a>
+    <div class="nav-links">
+      <a href="index.html#peta"><svg class="ic"><use href="#i-map"/></svg><span class="lbl">Peta Sentra</span></a>
+      <a href="index.html#dashboard"><svg class="ic"><use href="#i-chart"/></svg><span class="lbl">Dashboard</span></a>
+      <a href="infocou.html"><svg class="ic"><use href="#i-info"/></svg><span class="lbl">Info COU</span></a>
+      <a href="pjpur.html"><svg class="ic"><use href="#i-file"/></svg><span class="lbl">PJPUR</span></a>
+      <a href="kalkulasi.html" class="active"><svg class="ic"><use href="#i-calc"/></svg><span class="lbl">Kalkulasi</span></a>
+      <a href="profil-tampil.html"><svg class="ic"><use href="#i-building"/></svg><span class="lbl">Profil COU</span></a>
+      <div class="nav-dd">
+        <button type="button" class="nav-dd-btn" aria-haspopup="true" aria-expanded="false"><svg class="ic"><use href="#i-edit"/></svg><span class="lbl">Edit</span><svg class="ic caret"><use href="#i-chev"/></svg></button>
+        <div class="nav-dd-menu" role="menu">
+          <a href="edit.html#kelolaan" role="menuitem"><svg class="ic"><use href="#i-bank"/></svg><span class="lbl">Edit Kelolaan</span></a>
+          <a href="edit.html#personil" role="menuitem"><svg class="ic"><use href="#i-users"/></svg><span class="lbl">Edit Personil</span></a>
+          <a href="edit.html#infrastruktur" role="menuitem"><svg class="ic"><use href="#i-truck"/></svg><span class="lbl">Edit Infrastruktur</span></a>
+        </div>
+      </div>
+      <a href="form.html" class="cta"><svg class="ic"><use href="#i-plus"/></svg><span class="lbl">Input Data</span></a>
+      <a href="#" id="btnLogout" title="Keluar"><svg class="ic"><use href="#i-logout"/></svg><span class="lbl">Keluar</span></a>
+    </div>
+  </div>
+</nav>
+
+
+<main class="container">
+  <div class="kk-wrap">
+
+    <div class="pj-head">
+      <div>
+        <span class="eyebrow"><svg class="ic"><use href="#i-calc"/></svg> Kalkulasi</span>
+        <h2 class="title">Kalkulasi Revenue &amp; OPEX COU</h2>
+        <p class="lead-dark">Pilih COU untuk melihat revenue jasa CR &amp; FLM, biaya operasional (SDM + infrastruktur), dan hasil akhirnya. Semua nilai dalam Rupiah dengan periode yang sama (mis. per bulan).</p>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span class="chip" id="status"><span class="dot demo"></span> Memuat…</span>
+        <button class="btn btn-sm" id="refresh" type="button"><svg class="ic"><use href="#i-refresh"/></svg> Muat ulang</button>
+      </div>
+    </div>
+
+    <section class="card kk-pick">
+      <label for="cou" class="kk-lbl">Pilih COU</label>
+      <select id="cou" disabled><option>Memuat daftar COU…</option></select>
+      <div class="kk-meta" id="meta"></div>
+    </section>
+
+    <div id="empty" class="panel-empty kk-empty"><b>Belum ada COU dipilih</b>Pilih nama COU di atas untuk memulai kalkulasi.</div>
+
+    <div id="body" hidden>
+
+      <!-- ===== SECTION 1 : REVENUE ===== -->
+      <section class="card kk-sec">
+        <div class="kk-sec-head">
+          <span class="kk-num">1</span>
+          <div><h3>Revenue COU</h3><p>Jumlah kelolaan tiap bank × harga per jasa CR &amp; FLM.</p></div>
+          <button class="btn btn-sm" id="saveHarga" type="button"><svg class="ic"><use href="#i-save"/></svg> Simpan harga bank</button>
+        </div>
+        <div class="kk-scroll">
+          <table class="kk-table">
+            <thead><tr><th>Bank</th><th class="r">Jumlah kelolaan</th><th class="r">Harga per jasa CR &amp; FLM</th><th class="r">Subtotal</th></tr></thead>
+            <tbody id="revRows"></tbody>
+            <tfoot>
+              <tr><td>Total</td><td class="r" id="totKel">0</td><td></td><td class="r" id="totRev">Rp 0</td></tr>
+            </tfoot>
+          </table>
+        </div>
+        <div class="kk-total"><span><svg class="ic"><use href="#i-cash"/></svg> Revenue COU</span><b id="revBig">Rp 0</b></div>
+      </section>
+
+      <!-- ===== SECTION 2 : OPERASIONAL ===== -->
+      <section class="card kk-sec">
+        <div class="kk-sec-head">
+          <span class="kk-num">2</span>
+          <div><h3>Biaya Operasional (OPEX)</h3><p>SDM dan infrastruktur milik COU ini. <span id="paramNote"></span></p></div>
+          <div class="kk-btns">
+            <button class="btn btn-sm" id="saveParam" type="button"><svg class="ic"><use href="#i-save"/></svg> Simpan untuk COU ini</button>
+            <button class="btn btn-sm" id="saveDefault" type="button" title="Dipakai COU yang belum punya parameter sendiri">Jadikan default</button>
+          </div>
+        </div>
+
+        <div class="grid g2 kk-ops">
+          <div class="kk-box">
+            <div class="sc-title"><svg class="ic"><use href="#i-users"/></svg> SDM</div>
+            <div class="kk-stat"><b id="sdmN">0</b><span>pegawai</span></div>
+            <div class="kk-chips" id="sdmChips"></div>
+            <label class="kk-field">Gaji rata-rata per pegawai
+              <input id="pGaji" class="kk-in" inputmode="numeric" autocomplete="off" placeholder="0">
+            </label>
+            <div class="kk-line"><span>Total gaji pegawai</span><b id="gajiTot">Rp 0</b></div>
+          </div>
+
+          <div class="kk-box">
+            <div class="sc-title"><svg class="ic"><use href="#i-truck"/></svg> Infrastruktur</div>
+            <div class="kk-scroll">
+              <table class="kk-table small">
+                <thead><tr><th>Item</th><th class="r">Jumlah</th><th class="r">Harga / unit</th><th class="r">Total</th></tr></thead>
+                <tbody>
+                  <tr><td>Mobil sewa<small id="mobilSub"></small></td><td class="r" id="mobilN">0</td><td class="r"><input id="pSewa" class="kk-in" inputmode="numeric" autocomplete="off" placeholder="0"></td><td class="r" id="mobilTot">Rp 0</td></tr>
+                  <tr><td>Mesin hitung</td><td class="r" id="hitungN">0</td><td class="r"><input id="pHitung" class="kk-in" inputmode="numeric" autocomplete="off" placeholder="0"></td><td class="r" id="hitungTot">Rp 0</td></tr>
+                  <tr><td>Mesin sortir</td><td class="r" id="sortirN">0</td><td class="r"><input id="pSortir" class="kk-in" inputmode="numeric" autocomplete="off" placeholder="0"></td><td class="r" id="sortirTot">Rp 0</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="kk-line"><span>Total infrastruktur</span><b id="infraTot">Rp 0</b></div>
+          </div>
+        </div>
+
+        <div class="kk-total"><span><svg class="ic"><use href="#i-layers"/></svg> Total biaya operasional (SDM + infrastruktur)</span><b id="opexBig">Rp 0</b></div>
+      </section>
+
+      <!-- ===== SECTION 3 : HASIL ===== -->
+      <section class="kk-sec kk-result zero" id="result" aria-live="polite">
+        <span class="kk-num">3</span>
+        <div class="kk-res-main">
+          <div class="kk-res-title">Hasil perhitungan &nbsp;·&nbsp; Revenue − OPEX</div>
+          <div class="kk-res-val"><span class="kk-arrow" id="resArrow">–</span><b id="resVal">Rp 0</b></div>
+          <div class="kk-res-sub" id="resSub">–</div>
+        </div>
+        <dl class="kk-res-eq">
+          <div><dt>Revenue</dt><dd id="eqRev">Rp 0</dd></div>
+          <div><dt>OPEX</dt><dd id="eqOpex">Rp 0</dd></div>
+        </dl>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<script src="api.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  /* ====== ISI SETELAH DEPLOY Code_GAS_kalkulasi.gs (URL berakhiran /exec) ====== */
+  const KALK_URL = "https://script.google.com/macros/s/AKfycbywGXivo74h5qOzHSFAlkql7Xe1mAwaYr80_DqJw3WLKiUSqOds43MhMpBiSQGADYu5/exec";
+
+  const A = window.SentraAPI, esc = A.esc, $ = (s) => document.querySelector(s);
+  const nf = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
+  const sid = (v) => String(v == null ? "" : v).trim().toUpperCase();
+  const PKEYS = ["gaji_rata2", "sewa_mobil", "biaya_mesin_hitung", "biaya_mesin_sortir"];
+  const ZERO = { gaji_rata2: 0, sewa_mobil: 0, biaya_mesin_hitung: 0, biaya_mesin_sortir: 0 };
+
+  let D = null;            // data dari GAS Kalkulasi
+  let cur = "";            // id COU terpilih
+  const priceEdit = {};    // bankKey -> harga (berlaku global untuk semua COU)
+  const paramEdit = {};    // ID COU -> { gaji_rata2, ... }
+  const bankName = {};     // bankKey -> nama tampilan
+
+  const rp = (n) => (n < 0 ? "-Rp " : "Rp ") + nf.format(Math.abs(Math.round(n)));
+  const priceOf = (k) => (k in priceEdit ? priceEdit[k] : ((D.harga[k] || {}).harga || 0));
+  const hasPrice = (k) => (k in priceEdit ? priceEdit[k] > 0 : !!((D.harga[k] || {}).harga > 0));
+  function paramOf(id) {
+    if (paramEdit[id]) return paramEdit[id];
+    return Object.assign({}, ZERO, D.param[id] || D.param.DEFAULT || {});
+  }
+
+  /* ---------- koneksi ---------- */
+  const tok = () => (A.getSession() || {}).token || "";
+  function handle(j) {
+    if (j && !j.ok && j.code === "AUTH") { A.logout(); throw new Error("Sesi berakhir"); }
+    if (!j || !j.ok) throw new Error((j && j.error) || "Permintaan gagal");
+    return j;
+  }
+  async function getData() {
+    if (!KALK_URL) throw new Error("KALK_URL belum diisi di kalkulasi.html (tempel URL /exec dari GAS Kalkulasi).");
+    const res = await fetch(KALK_URL + (KALK_URL.includes("?") ? "&" : "?") + "action=kalkulasi&token=" + encodeURIComponent(tok()) + "&_=" + Date.now());
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return handle(await res.json());
+  }
+  async function post(payload) {
+    // tanpa header Content-Type => text/plain => tanpa preflight CORS (sama seperti api.js)
+    const res = await fetch(KALK_URL, { method: "POST", body: JSON.stringify({ ...payload, token: tok() }) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return handle(await res.json());
+  }
+
+  /* ---------- input rupiah (pemisah ribuan, caret tidak loncat) ---------- */
+  const digits = (s) => String(s || "").replace(/\D/g, "");
+  const parseIn = (s) => Number(digits(s)) || 0;
+  const fmtIn = (n) => (n ? nf.format(n) : "");
+  function bindMoney(inp, onChange) {
+    inp.addEventListener("input", () => {
+      const raw = inp.value, pos = inp.selectionStart == null ? raw.length : inp.selectionStart;
+      const left = digits(raw.slice(0, pos)).length, n = parseIn(raw);
+      inp.value = digits(raw) ? nf.format(n) : "";
+      let d = 0, i = 0;
+      for (; i < inp.value.length && d < left; i++) if (/\d/.test(inp.value[i])) d++;
+      try { inp.setSelectionRange(i, i); } catch (_) {}
+      onChange(n);
+    });
+  }
+
+  /* ---------- pilih COU ---------- */
+  function fillSelect() {
+    const groups = {};
+    D.cou.forEach((c) => { (groups[c.region || 0] = groups[c.region || 0] || []).push(c); });
+    const sel = $("#cou");
+    sel.innerHTML = '<option value="">— Pilih COU —</option>' + Object.keys(groups).sort((a, b) => (+a || 99) - (+b || 99)).map((r) =>
+      `<optgroup label="${r === "0" ? "Tanpa region" : "Region " + r}">` +
+      groups[r].map((c) => `<option value="${esc(c.id)}">${esc(c.nama)}${/remote/i.test(c.kantor) ? " · Remote" : ""}</option>`).join("") + "</optgroup>").join("");
+    sel.disabled = false;
+    if (cur && D.cou.some((c) => sid(c.id) === sid(cur))) sel.value = D.cou.find((c) => sid(c.id) === sid(cur)).id; else cur = "";
+  }
+
+  function choose(id) {
+    cur = id || "";
+    try { history.replaceState(null, "", cur ? "#" + encodeURIComponent(cur) : location.pathname); } catch (_) {}
+    $("#empty").hidden = !!cur; $("#body").hidden = !cur;
+    const c = D.cou.find((x) => x.id === cur);
+    $("#meta").innerHTML = c ? [
+      c.divisi && `<span class="chip blue">${esc(c.divisi)}</span>`,
+      c.region && `<span class="chip">Region ${c.region}</span>`,
+      c.kota && `<span class="chip">${esc(c.kota)}</span>`,
+      c.kantor && `<span class="chip ${/remote/i.test(c.kantor) ? "gold" : "teal"}">${esc(c.kantor)}</span>`,
+      `<span class="chip">ID ${esc(c.id)}</span>`
+    ].filter(Boolean).join("") : "";
+    if (c) render(c);
+  }
+
+  /* ---------- tampilan ---------- */
+  function render(c) {
+    const id = c.id, kel = D.kelolaan[id] || [], per = D.personil[id] || { total: 0, posisi: [] }, inf = D.infra[id] || {};
+
+    // section 1
+    $("#revRows").innerHTML = kel.length ? kel.map((r, i) =>
+      `<tr data-i="${i}"><td>${esc(r.bank)}</td><td class="r">${nf.format(r.jumlah)}</td>
+        <td class="r"><input class="kk-in price" data-i="${i}" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Harga per jasa ${esc(r.bank)}" value="${fmtIn(priceOf(r.key))}"></td>
+        <td class="r" id="sub${i}">Rp 0</td></tr>`).join("")
+      : `<tr><td colspan="4" style="color:var(--muted);font-weight:500">Belum ada data kelolaan untuk COU ini.</td></tr>`;
+    kel.forEach((r) => (bankName[r.key] = r.bank));
+    $("#revRows").querySelectorAll(".price").forEach((inp) => bindMoney(inp, (n) => { priceEdit[kel[+inp.dataset.i].key] = n; recalc(); }));
+
+    // section 2
+    $("#sdmN").textContent = nf.format(per.total);
+    $("#sdmChips").innerHTML = per.posisi.map((p) => `<span class="chip">${esc(p.l)} <b>${nf.format(p.v)}</b></span>`).join("");
+    const mobil = (inf.mobil_cr_flm || 0) + (inf.mobil_cit || 0);
+    $("#mobilN").textContent = nf.format(mobil);
+    $("#mobilSub").textContent = "CR FLM " + nf.format(inf.mobil_cr_flm || 0) + " · CIT " + nf.format(inf.mobil_cit || 0);
+    $("#hitungN").textContent = nf.format(inf.mesin_hitung || 0);
+    $("#sortirN").textContent = nf.format(inf.mesin_sortir || 0);
+
+    const p = paramOf(sid(id));
+    $("#pGaji").value = fmtIn(p.gaji_rata2); $("#pSewa").value = fmtIn(p.sewa_mobil);
+    $("#pHitung").value = fmtIn(p.biaya_mesin_hitung); $("#pSortir").value = fmtIn(p.biaya_mesin_sortir);
+    $("#paramNote").textContent = D.param[sid(id)] || paramEdit[sid(id)] ? "Parameter khusus COU ini." : "Parameter memakai nilai default.";
+    recalc();
+  }
+
+  function readParams() {
+    return { gaji_rata2: parseIn($("#pGaji").value), sewa_mobil: parseIn($("#pSewa").value), biaya_mesin_hitung: parseIn($("#pHitung").value), biaya_mesin_sortir: parseIn($("#pSortir").value) };
+  }
+
+  function recalc() {
+    if (!cur) return;
+    const kel = D.kelolaan[cur] || [], per = D.personil[cur] || { total: 0 }, inf = D.infra[cur] || {};
+    const p = readParams();
+
+    let totKel = 0, rev = 0;
+    kel.forEach((r, i) => {
+      const sub = r.jumlah * priceOf(r.key);
+      totKel += r.jumlah; rev += sub;
+      const el = $("#sub" + i); if (el) el.textContent = rp(sub);
+      const tr = $('#revRows tr[data-i="' + i + '"]'); if (tr) tr.classList.toggle("noprice", !hasPrice(r.key));
+    });
+    $("#totKel").textContent = nf.format(totKel); $("#totRev").textContent = rp(rev); $("#revBig").textContent = rp(rev);
+
+    const gaji = per.total * p.gaji_rata2;
+    const mobil = (inf.mobil_cr_flm || 0) + (inf.mobil_cit || 0);
+    const mobilT = mobil * p.sewa_mobil, hitungT = (inf.mesin_hitung || 0) * p.biaya_mesin_hitung, sortirT = (inf.mesin_sortir || 0) * p.biaya_mesin_sortir;
+    const infra = mobilT + hitungT + sortirT, opex = gaji + infra;
+    $("#gajiTot").textContent = rp(gaji);
+    $("#mobilTot").textContent = rp(mobilT); $("#hitungTot").textContent = rp(hitungT); $("#sortirTot").textContent = rp(sortirT);
+    $("#infraTot").textContent = rp(infra); $("#opexBig").textContent = rp(opex);
+
+    // section 3: hasil
+    const hasil = rev - opex, box = $("#result");
+    box.className = "kk-sec kk-result " + (hasil > 0 ? "pos" : hasil < 0 ? "neg" : "zero");
+    $("#resArrow").textContent = hasil > 0 ? "▲" : hasil < 0 ? "▼" : "–";
+    $("#resVal").textContent = (hasil > 0 ? "+" : "") + rp(hasil);
+    const margin = rev > 0 ? " · margin " + (hasil / rev * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + "% dari revenue" : "";
+    $("#resSub").textContent = (hasil > 0 ? "SURPLUS (untung)" : hasil < 0 ? "DEFISIT (rugi)" : "IMPAS / belum ada data harga") + margin;
+    $("#eqRev").textContent = rp(rev); $("#eqOpex").textContent = rp(opex);
+  }
+
+  // hanya input pengguna yang dicatat sebagai perubahan parameter COU (render ulang tidak)
+  ["#pGaji", "#pSewa", "#pHitung", "#pSortir"].forEach((s) => bindMoney($(s), () => { if (cur) paramEdit[sid(cur)] = readParams(); recalc(); }));
+
+  /* ---------- simpan ---------- */
+  async function guarded(btn, fn, okMsg) {
+    btn.disabled = true;
+    try { await fn(); A.toast(okMsg, "ok"); } catch (e) { if (e.message !== "Sesi berakhir") A.toast("Gagal menyimpan: " + e.message, "error"); }
+    btn.disabled = false;
+  }
+  $("#saveHarga").addEventListener("click", (e) => guarded(e.currentTarget, async () => {
+    const items = Object.keys(priceEdit).map((k) => ({ nama_bank: bankName[k] || (D.harga[k] || {}).bank || k, harga: priceEdit[k] }));
+    if (!items.length) throw new Error("belum ada harga yang diubah");
+    await post({ action: "harga_save", items });
+    Object.keys(priceEdit).forEach((k) => { D.harga[k] = { bank: bankName[k] || k, harga: priceEdit[k] }; delete priceEdit[k]; });
+    recalc();
+  }, "Harga bank tersimpan di sheet HargaJasa"));
+  const saveParam = (id, msg) => (e) => guarded(e.currentTarget, async () => {
+    const p = readParams();
+    await post({ action: "param_save", id_sentra: id === "DEFAULT" ? "DEFAULT" : cur, ...p });
+    D.param[id === "DEFAULT" ? "DEFAULT" : sid(cur)] = p;
+    if (id !== "DEFAULT") { delete paramEdit[sid(cur)]; $("#paramNote").textContent = "Parameter khusus COU ini."; }
+  }, msg);
+  $("#saveParam").addEventListener("click", saveParam("COU", "Parameter COU ini tersimpan"));
+  $("#saveDefault").addEventListener("click", saveParam("DEFAULT", "Default tersimpan (dipakai COU tanpa parameter sendiri)"));
+
+  /* ---------- muat ---------- */
+  async function load() {
+    const btn = $("#refresh"); btn.disabled = true;
+    try {
+      D = await getData();
+      D.param = D.param || {}; D.harga = D.harga || {};
+      Object.keys(priceEdit).forEach((k) => delete priceEdit[k]);
+      Object.keys(paramEdit).forEach((k) => delete paramEdit[k]);
+      if (!cur) cur = decodeURIComponent((location.hash || "").slice(1));
+      fillSelect();
+      const hh = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+      $("#status").innerHTML = '<span class="dot"></span> Live · Google Sheets · ' + hh;
+      choose(cur);
+    } catch (err) {
+      $("#status").innerHTML = '<span class="dot demo"></span> Gagal memuat';
+      $("#cou").innerHTML = "<option>Gagal memuat</option>";
+      $("#empty").innerHTML = "<b>Gagal memuat data</b>" + esc(err.message);
+      if (err.message !== "Sesi berakhir") A.toast("Gagal memuat data: " + err.message, "error");
+    }
+    btn.disabled = false;
+  }
+  $("#cou").addEventListener("change", (e) => choose(e.target.value));
+  $("#refresh").addEventListener("click", load);
+  load();
+})();
+</script>
+</body>
+</html>
