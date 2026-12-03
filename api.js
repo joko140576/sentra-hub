@@ -9,7 +9,10 @@
   "use strict";
 
   const CONFIG = {
-    GAS_URL: "https://script.google.com/macros/s/AKfycbyPAhX_Kf7oT9NOjLObbfyH5hBuhqxjVFSP_VL8WWUinHCytEncjIhJKRLdGxsnq2q5/exec"
+    GAS_URL: "https://script.google.com/macros/s/AKfycbyPAhX_Kf7oT9NOjLObbfyH5hBuhqxjVFSP_VL8WWUinHCytEncjIhJKRLdGxsnq2q5/exec",
+    // Salinan URL GAS Kalkulasi (SAMA dengan KALK_URL di kalkulasi.html) - hanya dipakai untuk preload di latar belakang.
+    // Kosongkan jika tidak ingin data Kalkulasi di-preload.
+    KALK_URL: "https://script.google.com/macros/s/AKfycbywGXivo74h5qOzHSFAlkql7Xe1mAwaYr80_DqJw3WLKiUSqOds43MhMpBiSQGADYu5/exec"
   };
 
   // ---------- sesi login ----------
@@ -21,7 +24,7 @@
     } catch (_) {}
     return null;
   }
-  function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (_) {} }
+  function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (_) {} cacheClear(); }
   const tokenVal = () => (getSession() || {}).token || "";
   function goLogin() {
     const here = (location.pathname.split("/").pop() || "index.html") + location.hash;
@@ -314,13 +317,65 @@
     return { ok: true, id };
   }
 
+  // ---------- CACHE + PRELOAD (mempercepat pindah menu) ----------
+  // Prinsip "stale-while-revalidate":
+  //  * Kunjungan pertama ke sebuah data dalam 1 halaman: bila ada salinan yang masih baru (TTL), langsung dipakai (instan)
+  //    dan data terbaru diambil di latar belakang untuk kunjungan berikutnya.
+  //  * Tombol "Muat ulang" (panggilan ke-2 dst) SELALU mengambil data terbaru dari Google Sheets.
+  //  * Setelah ada penyimpanan (submit/edit/hapus) cache dibuang, sehingga data berikutnya pasti segar.
+  //  * Saat halaman dibuka, data halaman-halaman lain di-preload senyap, jadi klik menu berikutnya sudah siap.
+  const CACHE_PREFIX = "sentra_cache_";
+  const PAGE = (location.pathname.split("/").pop() || "index.html").toLowerCase();
+  const WRITE_PAGE = /^(edit|form|profil-form)\.html$/.test(PAGE);       // halaman penyimpanan: jangan pakai data lama
+  const TTL = { all: 5 * 60e3, pjpur: 5 * 60e3, kalk: 2 * 60e3 };          // umur maksimal data yang boleh langsung ditampilkan (ms)
+  const ttlOf = (key) => (WRITE_PAGE ? 15e3 : (TTL[key] || 6e4));
+  const tokenTail = () => tokenVal().slice(-16);
+  const inflight = {}, used = {};
+  function cacheRead(key) {
+    try {
+      const e = JSON.parse(localStorage.getItem(CACHE_PREFIX + key) || "null");
+      if (e && e.t === tokenTail() && e.data) return e;
+    } catch (_) {}
+    return null;
+  }
+  function cacheWrite(key, data) {
+    try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ t: tokenTail(), ts: Date.now(), data })); }
+    catch (_) { try { localStorage.removeItem(CACHE_PREFIX + key); } catch (__) {} }
+  }
+  function cacheClear(key) {
+    try {
+      if (key) localStorage.removeItem(CACHE_PREFIX + key);
+      else Object.keys(localStorage).filter((k) => k.indexOf(CACHE_PREFIX) === 0).forEach((k) => localStorage.removeItem(k));
+    } catch (_) {}
+  }
+  // satu permintaan jaringan per key pada satu waktu (preload & pemanggilan halaman berbagi permintaan yang sama)
+  function netGet(key, fetcher, fresh) {
+    if (inflight[key] && !fresh) return inflight[key];
+    const p = fetcher().then((j) => { if (j && j.ok) cacheWrite(key, j); return j; })
+      .finally(() => { if (inflight[key] === p) delete inflight[key]; });
+    inflight[key] = p;
+    return p;
+  }
+  function cachedJSON(key, fetcher) {
+    const first = !used[key]; used[key] = true;
+    if (!first) return netGet(key, fetcher, true);                 // "Muat ulang": paksa ambil terbaru
+    const e = cacheRead(key);
+    if (e && Date.now() - e.ts < ttlOf(key)) {
+      netGet(key, fetcher).catch(() => {});                        // segarkan di latar belakang
+      return Promise.resolve(e.data);
+    }
+    return netGet(key, fetcher);
+  }
+  const qs = (u, a) => u + (u.includes("?") ? "&" : "?") + a + "&token=" + encodeURIComponent(tokenVal()) + "&_=" + Date.now();
+  const getJSON = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); };
+  const fetchAll = async () => { const j = await getJSON(qs(CONFIG.GAS_URL, "action=all")); authCheck(j); return j; };
+  const fetchPjpur = async () => { const j = await getJSON(qs(CONFIG.GAS_URL, "action=pjpur")); authCheck(j); return j; };
+  const fetchKalk = (u) => async () => getJSON(qs(u || CONFIG.KALK_URL, "action=kalkulasi"));   // AUTH ditangani halaman Kalkulasi sendiri
+
   // ---------- koneksi Google Apps Script ----------
   async function loadData() {
     if (!CONFIG.GAS_URL) return { raw: demoLoad(), demo: true };
-    const url = CONFIG.GAS_URL + (CONFIG.GAS_URL.includes("?") ? "&" : "?") + "action=all&token=" + encodeURIComponent(tokenVal()) + "&_=" + Date.now();
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const j = await res.json(); authCheck(j);
+    const j = await cachedJSON("all", fetchAll);
     if (!j.ok) throw new Error(j.error || "Gagal memuat data");
     try { console.info("[Sentra Hub] sumber data:", j.meta); } catch (_) {}
     return { raw: j, demo: false };
@@ -333,13 +388,32 @@
         rows: [["COU Jakarta Pusat", "PJPUR-001", ""], ["COU Bandung", "PJPUR-002", ""]],
         links: [["", "", "https://example.com/a.pdf"], ["", "", "https://example.com/b.pdf"]] };
     }
-    const url = CONFIG.GAS_URL + (CONFIG.GAS_URL.includes("?") ? "&" : "?") + "action=pjpur&token=" + encodeURIComponent(tokenVal()) + "&_=" + Date.now();
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const j = await res.json(); authCheck(j);
+    const j = await cachedJSON("pjpur", fetchPjpur);
     if (!j.ok) throw new Error(j.error || "Gagal memuat PJPUR");
     return { headers: j.headers || [], rows: j.rows || [], links: j.links || [], demo: false };
   }
+
+  // ---------- Kalkulasi (GAS ke-2) - dipakai kalkulasi.html ----------
+  const loadKalk = (url) => cachedJSON("kalk", fetchKalk(url));
+
+  // ---------- preload senyap ----------
+  (function warm() {
+    if (!CONFIG.GAS_URL || window.SENTRA_PUBLIC || !getSession()) return;
+    const jobs = { all: fetchAll, pjpur: fetchPjpur };
+    if (CONFIG.KALK_URL) jobs.kalk = fetchKalk();
+    const own = /^(index|edit|form|profil-form|profil-tampil)\.html$/.test(PAGE) ? "all" : PAGE === "pjpur.html" ? "pjpur" : PAGE === "kalkulasi.html" ? "kalk" : "";
+    // data halaman ini: mulai SEKARANG (sebelum skrip halaman selesai dimuat), nanti dipakai bersama
+    if (own && jobs[own]) { netGet(own, jobs[own]).catch(() => {}); }
+    // data halaman lain: setelah halaman ini tenang; lewati bila salinannya masih < 60 detik
+    const others = () => Object.keys(jobs).forEach((k) => {
+      if (k === own) return;
+      const e = cacheRead(k);
+      if (e && Date.now() - e.ts < 60e3) return;
+      netGet(k, jobs[k]).catch(() => {});
+    });
+    const idle = () => (window.requestIdleCallback ? requestIdleCallback(others, { timeout: 4000 }) : setTimeout(others, 1500));
+    if (document.readyState === "complete") setTimeout(idle, 600); else window.addEventListener("load", () => setTimeout(idle, 600));
+  })();
 
   async function submitData(payload) {
     payload.action = "submit";
@@ -349,6 +423,7 @@
     if (!res.ok) throw new Error("HTTP " + res.status);
     const j = await res.json(); authCheck(j);
     if (!j.ok) throw new Error(j.error || "Gagal menyimpan");
+    cacheClear("all");
     return { ...j, demo: false };
   }
 
@@ -359,6 +434,7 @@
     if (!res.ok) throw new Error("HTTP " + res.status);
     const j = await res.json(); authCheck(j);
     if (!j.ok) throw new Error(j.error || "Permintaan gagal");
+    cacheClear("all");
     return { ...j, demo: false };
   }
   // items: [{ nama_bank, jumlah_kelolaan }]  -> menimpa seluruh kelolaan sentra tsb
@@ -687,5 +763,5 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind); else bind();
   })();
 
-  window.SentraAPI = { CONFIG, getSession, login, logout, CITIES, findCity, loadData, loadPjpur, submitData, saveKelolaan, deleteKelolaan, savePersonil, deletePersonil, saveInfrastruktur, deleteInfrastruktur, profilRows, profilMap, pimpinanMap, profilImgSources, aggregate, seedRaw, fmtNum, fmtRp, rasioInfo, fmtRasio, RASIO_IDEAL, esc, toast, icon, heroArt, isDemo: () => !CONFIG.GAS_URL };
+  window.SentraAPI = { CONFIG, getSession, login, logout, CITIES, findCity, loadData, loadPjpur, loadKalk, cacheClear, submitData, saveKelolaan, deleteKelolaan, savePersonil, deletePersonil, saveInfrastruktur, deleteInfrastruktur, profilRows, profilMap, pimpinanMap, profilImgSources, aggregate, seedRaw, fmtNum, fmtRp, rasioInfo, fmtRasio, RASIO_IDEAL, esc, toast, icon, heroArt, isDemo: () => !CONFIG.GAS_URL };
 })();
